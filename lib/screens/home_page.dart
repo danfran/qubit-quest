@@ -1018,8 +1018,10 @@ class _HomePageState extends State<HomePage> {
     );
     final Widget masteryCard = _buildActionCard(
       title: 'Mastery Challenges',
-      subtitle: 'Test and combine what you know • '
-          '${_progressState.completedMasterySemanticIds.length} / $_masteryChallengeCount completed',
+      // Count first (v2.6 M12B, M12A-D11): at large text sizes an
+      // ellipsis may shorten the description, never the progress count.
+      subtitle: '${_progressState.completedMasterySemanticIds.length} / '
+          '$_masteryChallengeCount completed • Test and combine what you know',
       icon: Icons.workspace_premium_outlined,
       primary: true,
       mastery: true,
@@ -1059,6 +1061,7 @@ class _HomePageState extends State<HomePage> {
       onTap: _openBlochExplorer,
     );
 
+    final textScale = MediaQuery.textScalerOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1066,7 +1069,8 @@ class _HomePageState extends State<HomePage> {
           key: const ValueKey('home-destination-grid'),
           minimumTileWidth: 250,
           maxColumns: 2,
-          mainAxisExtent: compact ? 88 : 100,
+          // Fixed-height tiles grow with the learner's text size (M12A-D11).
+          mainAxisExtent: textScale.scale(compact ? 88 : 100),
           spacing: compact ? 10 : 14,
           children: [journeyCard, masteryCard],
         ),
@@ -1075,7 +1079,7 @@ class _HomePageState extends State<HomePage> {
           key: const ValueKey('home-action-grid'),
           minimumTileWidth: 250,
           maxColumns: 4,
-          mainAxisExtent: compact ? 82 : 94,
+          mainAxisExtent: textScale.scale(compact ? 82 : 94),
           spacing: compact ? 10 : 14,
           children: [
             notebookCard,
@@ -1482,7 +1486,7 @@ class _HomePageState extends State<HomePage> {
                       const SizedBox(height: 3),
                       Text(
                         subtitle,
-                        maxLines: narrow ? 2 : 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: Colors.white
@@ -1732,10 +1736,18 @@ class _HomePageState extends State<HomePage> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 )
-                              : Icon(
-                                  Icons.lock,
-                                  color: Colors.white.withValues(alpha: 0.24),
-                                  size: 26,
+                              // Locked tiles are disabled buttons with only
+                              // an icon: name them (v2.6 M12B, M12A-D08).
+                              : Semantics(
+                                  label: isMasterySection
+                                      ? 'Challenge ${ProgressionRules.masteryChallengeNumber(levelNumber)}, locked'
+                                      : 'Lesson $levelNumber, locked',
+                                  child: Icon(
+                                    Icons.lock,
+                                    color:
+                                        Colors.white.withValues(alpha: 0.24),
+                                    size: 26,
+                                  ),
                                 ),
                         ),
                       ),
@@ -1744,7 +1756,10 @@ class _HomePageState extends State<HomePage> {
                           key: ValueKey('mastery-completed-$levelNumber'),
                           top: 7,
                           right: 7,
-                          child: const _MasteryCompletedCheckmark(),
+                          child: Semantics(
+                            label: 'completed',
+                            child: const _MasteryCompletedCheckmark(),
+                          ),
                         ),
                     ],
                   ),
@@ -1866,13 +1881,15 @@ class _HomePageState extends State<HomePage> {
     return false;
   }
 
-  Future<void> _showLearningIntroIfNeeded(QQLevel level) async {
-    if (!mounted) return;
+  /// Chapter intro (once) and the lesson's mystery card. False when the
+  /// learner leaves with Back instead of starting the experiment.
+  Future<bool> _showLearningIntroIfNeeded(QQLevel level) async {
+    if (!mounted) return false;
 
     if (_isChapter1InformationLevel(level)) {
       const seenKey = 'chapter_intro_seen_chapter_1_information_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -1889,7 +1906,7 @@ class _HomePageState extends State<HomePage> {
       const seenKey =
           'chapter_intro_seen_chapter_2_hidden_change_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -1906,7 +1923,7 @@ class _HomePageState extends State<HomePage> {
       const seenKey =
           'chapter_intro_seen_chapter_3_superposition_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -1923,7 +1940,7 @@ class _HomePageState extends State<HomePage> {
       const seenKey =
           'chapter_intro_seen_chapter_4_interference_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -1940,7 +1957,7 @@ class _HomePageState extends State<HomePage> {
       const seenKey =
           'chapter_intro_seen_chapter_5_entanglement_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -1957,7 +1974,7 @@ class _HomePageState extends State<HomePage> {
       const seenKey =
           'chapter_intro_seen_chapter_6_information_flow_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -1973,7 +1990,7 @@ class _HomePageState extends State<HomePage> {
     } else if (_isChapter7GhzStatesLevel(level)) {
       const seenKey = 'chapter_intro_seen_chapter_7_ghz_states_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -1990,7 +2007,7 @@ class _HomePageState extends State<HomePage> {
       const seenKey =
           'chapter_intro_seen_chapter_8_phase_kickback_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -2007,7 +2024,7 @@ class _HomePageState extends State<HomePage> {
       const seenKey =
           'chapter_intro_seen_chapter_9_oracle_thinking_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -2024,7 +2041,7 @@ class _HomePageState extends State<HomePage> {
       const seenKey =
           'chapter_intro_seen_chapter_10_amplitude_amplification_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -2041,7 +2058,7 @@ class _HomePageState extends State<HomePage> {
       const seenKey =
           'chapter_intro_seen_chapter_11_grover_loop_intuition_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -2058,7 +2075,7 @@ class _HomePageState extends State<HomePage> {
       const seenKey =
           'chapter_intro_seen_chapter_12_quantum_algorithm_structure_vertical_slice';
       if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return;
+        if (!mounted) return false;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             fullscreenDialog: true,
@@ -2073,23 +2090,28 @@ class _HomePageState extends State<HomePage> {
       }
     }
 
-    if (!mounted || !level.hasMystery) return;
-    await Navigator.of(context).push<void>(
+    if (!mounted || !level.hasMystery) return true;
+    // "Experiment" opens the lesson; system Back leaves (v2.6 M12B,
+    // M12A-D17: Back used to open the workspace).
+    final experiment = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (context) => MysteryPanel(level: level),
       ),
     );
+    return experiment == true;
   }
 
-  Future<void> _showDiscoveryFlowIfNeeded(QQLevel level) async {
-    if (!mounted || !level.hasDiscovery) return;
+  /// The Discovery card. False when the learner leaves with Back rather
+  /// than "Continue Journey"; the lesson is already completed either way.
+  Future<bool> _showDiscoveryFlowIfNeeded(QQLevel level) async {
+    if (!mounted || !level.hasDiscovery) return true;
 
     final String? discoveryTitle = level.discoveryTitle?.trim();
     if (discoveryTitle != null && discoveryTitle.isNotEmpty) {
       if (!await saveProgressWithFeedback(
           context, () => _progressController.unlockDiscovery(discoveryTitle))) {
-        return;
+        return false;
       }
       if (mounted) {
         final progressState = _progressController.state;
@@ -2100,12 +2122,13 @@ class _HomePageState extends State<HomePage> {
       }
     }
 
-    if (!mounted) return;
-    await showDialog<void>(
+    if (!mounted) return false;
+    final proceed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (context) => DiscoveryDialog(level: level),
     );
+    return proceed == true;
   }
 
   bool _isCompletedLevelResult(LevelCompletionAction? result) {
@@ -2135,14 +2158,15 @@ class _HomePageState extends State<HomePage> {
     return '';
   }
 
-  Future<void> _showChapterCompleteIfNeeded(int levelNumber) async {
-    if (!_isFinalChapterLevel(levelNumber)) return;
-    if (levelNumber == _guidedDiscoveryLevelCount) return;
+  /// False when the learner leaves the chapter-complete card with Back.
+  Future<bool> _showChapterCompleteIfNeeded(int levelNumber) async {
+    if (!_isFinalChapterLevel(levelNumber)) return true;
+    if (levelNumber == _guidedDiscoveryLevelCount) return true;
 
     final category = _chapterCategoryForLevel(levelNumber);
-    if (category == null || !mounted) return;
+    if (category == null || !mounted) return false;
 
-    await Navigator.of(context).push<void>(
+    final proceed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (context) => ChapterCompleteScreen(
@@ -2151,6 +2175,7 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+    return proceed == true;
   }
 
   Future<void> _playLevelSequence(int levelNumber, BuildContext context,
@@ -2176,8 +2201,8 @@ class _HomePageState extends State<HomePage> {
         if (!shouldStart || !context.mounted) break;
       }
 
-      await _showLearningIntroIfNeeded(levelData);
-      if (!context.mounted) break;
+      final start = await _showLearningIntroIfNeeded(levelData);
+      if (!context.mounted || !start) break;
 
       debugPrint(
           'HomePage: Pushing screen for Level $currentLevelToPlay (${levelData.runtimeType})...');
@@ -2192,8 +2217,9 @@ class _HomePageState extends State<HomePage> {
       debugPrint(
           'HomePage: Returned from Level $currentLevelToPlay with result: $result');
 
+      var proceed = true;
       if (_isCompletedLevelResult(result)) {
-        await _showDiscoveryFlowIfNeeded(levelData);
+        proceed = await _showDiscoveryFlowIfNeeded(levelData);
         if (!context.mounted) break;
         if (_showMasteryCompleteDialogAfterReturn) {
           await _showMasteryCompleteDialog();
@@ -2202,9 +2228,14 @@ class _HomePageState extends State<HomePage> {
         }
       }
 
+      // Back on the Discovery card returns to where the learner came from
+      // instead of opening the next lesson (v2.6 M12B, M12A-D17).
+      if (!proceed) break;
+
       if (result == LevelCompletionAction.nextLevel) {
-        if (domain == NumericActivityDomain.journey) {
-          await _showChapterCompleteIfNeeded(currentLevelToPlay);
+        if (domain == NumericActivityDomain.journey &&
+            !await _showChapterCompleteIfNeeded(currentLevelToPlay)) {
+          break;
         }
         if (!context.mounted) break;
 

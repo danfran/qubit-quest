@@ -1044,30 +1044,54 @@ class _ComposerCircuitCanvasState extends State<ComposerCircuitCanvas> {
     );
   }
 
+  /// Where a gate acts, announced after its label as the semantics value
+  /// (v2.6 M12B, M12A-D08): "on q2, step 1",
+  /// "control q0, target q1, step 2".
+  static String gatePositionDescription(LogicalGateFootprint footprint) {
+    final step = 'step ${footprint.anchor.column + 1}';
+    final controls = footprint.controlQubits;
+    final target = footprint.targetQubit;
+    if (controls.isEmpty || target == null) {
+      final wires = {
+        for (final f in footprint.fragments) f.location.qubit,
+      }.toList()
+        ..sort();
+      return 'on ${wires.map((q) => 'q$q').join(', ')}, $step';
+    }
+    final names = controls.map((q) => 'q$q').join(', ');
+    return 'control${controls.length == 1 ? '' : 's'} $names, '
+        'target q$target, $step';
+  }
+
   List<Widget> _placedGateDragOverlays() => [
-        if (widget.onFixedGateDragAttempted != null)
-          for (final footprint
-              in widget.circuit.logicalGates.where((gate) => !gate.isDeletable))
-            if (CircuitGeometry.logicalGateBounds(
-              widget.circuit,
-              footprint.id,
-            )
-                case final bounds?)
-              Positioned.fromRect(
-                rect: bounds.inflate(5),
-                child: Semantics(
-                  label: 'Fixed gate ${footprint.gate.label}',
-                  hint: 'Part of the activity. It can be inspected but not '
-                      'moved or removed.',
-                  child: GestureDetector(
-                    key: ValueKey('fixed-gate-${footprint.id.value}'),
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () => widget.onGateTap(footprint.toPlacedGateRef()),
-                    onPanStart: (_) => widget
-                        .onFixedGateDragAttempted!(footprint.toPlacedGateRef()),
-                  ),
-                ),
+        for (final footprint
+            in widget.circuit.logicalGates.where((gate) => !gate.isDeletable))
+          if (CircuitGeometry.logicalGateBounds(
+            widget.circuit,
+            footprint.id,
+          )
+              case final bounds?)
+            Positioned.fromRect(
+              rect: bounds.inflate(5),
+              // Fixed gates are painted, not widgets: without this node a
+              // screen reader could not find them (v2.6 M12B, M12A-D08).
+              child: Semantics(
+                label: 'Fixed gate ${footprint.gate.label}',
+                value: gatePositionDescription(footprint),
+                hint: 'Part of the activity. It can be inspected but not '
+                    'moved or removed.',
+                child: widget.onFixedGateDragAttempted == null
+                    ? const SizedBox.expand()
+                    : GestureDetector(
+                        key: ValueKey('fixed-gate-${footprint.id.value}'),
+                        behavior: HitTestBehavior.translucent,
+                        onTap: () =>
+                            widget.onGateTap(footprint.toPlacedGateRef()),
+                        onPanStart: (_) => widget.onFixedGateDragAttempted!(
+                            footprint.toPlacedGateRef()),
+                      ),
               ),
+            ),
         for (final footprint
             in widget.circuit.logicalGates.where((gate) => gate.isDeletable))
           if (CircuitGeometry.logicalGateBounds(
@@ -1083,17 +1107,19 @@ class _ComposerCircuitCanvasState extends State<ComposerCircuitCanvas> {
                 onPointerMove: (event) =>
                     _updatePlacedDragPosition(event.position),
                 onPointerCancel: (_) => _placedDragWasCancelled = true,
-                child: _placedGateDraggable(footprint.toPlacedGateRef()),
+                child: _placedGateDraggable(footprint.toPlacedGateRef(),
+                    position: gatePositionDescription(footprint)),
               ),
             ),
       ];
 
-  Widget _placedGateDraggable(PlacedGateRef placed) {
+  Widget _placedGateDraggable(PlacedGateRef placed, {String? position}) {
     final selected = placed.id == widget.selectedGateId;
     return Semantics(
       label: selected
           ? 'Selected gate ${placed.gate.label}'
           : 'Gate ${placed.gate.label}',
+      value: position,
       hint: 'Drag to move. Drag outside circuit to remove.',
       child: Draggable<CircuitDragData>(
         key: ValueKey('placed-gate-drag-${placed.id.value}'),

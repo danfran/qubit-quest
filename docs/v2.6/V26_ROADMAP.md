@@ -2,6 +2,34 @@
 
 Status: **approved after the M1 review. M2, M3, M3.1, M4, M5, M6a and M6b approved; M7 provisionally approved; M8 accepted. M9 accepted. M10 implemented (2026-11-26), awaiting the developer's end-to-end review. Remaining: M11 release.** This file is the tracked record of v2.6 decisions and commitments; `/reports` is git-ignored.
 
+## 0. Platform strategy (formalised in M12B, 2026-11-30)
+
+These product decisions supersede earlier wording that treated native/web feature parity as a goal.
+
+**Web is the primary Qubit Quest platform.**
+- Advanced scientific capabilities and complex experimental workspaces (the laboratory Composer, measurement experiments, the Bloch laboratory, Notebook experiments) are designed primarily for desktop and laptop browsers.
+- Native mobile constraints do not dictate the functionality or architecture of the web experience.
+- Responsive web layouts must remain usable on smaller devices, without having to offer identical desktop functionality.
+
+**Native mobile is a curated, mobile-appropriate educational experience.**
+- Native and web may expose different feature sets. Native features may be simplified or deliberately omitted.
+- Full feature parity is **not** a roadmap requirement.
+- Existing useful native functionality stays supported.
+- Every feature exposed on mobile must be scientifically correct, usable and complete within its intended scope.
+- Do not expose an unfinished feature on mobile merely because it exists in the shared domain or on the web. The first deliberate divergence is M12B's removal of measurement placement from the native Composer (`ComposerHostCapabilities`, `V26_SHARED_ARCHITECTURE.md` §6).
+
+**Shared architecture.** Both platforms continue to share, where appropriate:
+- quantum simulation and gate definitions;
+- circuit models, persistence models and validation policies;
+- educational content and scientific analysis;
+- reusable presentation components (for example `LatexText`, `BlochSpherePanel`, `StateVectorDisplay`).
+
+Sharing a component does not imply an identical user experience.
+
+**Reclassified as optional future improvements (no longer mandatory v2.7 deliverables):**
+- native measurement execution;
+- native Composer migration to `ComposerSession` (session adoption, native undo/redo).
+
 ## 1. Resolved M1 decisions
 
 | # | Decision | Resolution | Milestone |
@@ -44,12 +72,15 @@ Status: **approved after the M1 review. M2, M3, M3.1, M4, M5, M6a and M6b approv
 | M11F | Bloch Explorer refinement: Prepare & transform \| sphere stage (largest) with playback transport and step timeline \| State & measurement; working Play steps (pause/resume, step back/forward, start/current, speed, reduced motion) replacing the M8 gap; dashed predicted path, ring preview marker, full-turn paths for 2π/4π, exact global-phase messages; Composer state panel reused; projected pole labels; post-measurement marker; scope note; Bell State notebook ordering fix and bounded content audit | **Implemented, awaiting visual review** (see `reports/V26_M11F_BLOCH_EXPLORER_REFINEMENT.md`) |
 | M11G | Experience consolidation and integration: Notebook experiments on the laboratory Composer (isolated session, experiment header, return restores Article/Spread and scroll); Bloch Explorer review findings (measurement before mathematics, shared preview expression with global phase, labelled animation/replay/history, phone gates under the sphere, landscape whole-sphere layout, shared exact/observed bars, certain vs random wording); shared ≈ for rounded expressions and exact-only named-state equality; zero-tolerant bars; TeX-aware authored-claim check against the simulator with content wording corrections; legacy heavy styles → `QqType`; manual review guide | **Implementation complete; automated verification complete (focused); manual product review pending; release verification pending** (see `reports/V26_M11G_EXPERIENCE_CONSOLIDATION.md`, `reports/V26_MANUAL_REVIEW_GUIDE.md`) |
 | M11 | Release verification: full regression, Chrome platform, release web build, persistence, Android/iOS regression, **Pixel Tablet Challenge assessment**, bump to 2.6.0 | Last |
+| M12A | Independent native mobile QA and release readiness (`V26_M12A_NATIVE_MOBILE_QA.md`): 18 findings (3 P1), recommendation NO-GO | Done (assessment) |
+| M12B | Targeted QA remediation and native stabilisation (`V26_M12B_QA_REMEDIATION.md`): platform strategy (§0); D01 overline rendering, D02 pointer-anchored palette drops, D03 right-handed Bloch projection (shared), D04 math-aware native intros, D05 explicit minimum-gate constraint, D06 native measurement exposure removed with saved-circuit recovery, D07 tablet layouts, D08 semantics, D09–D14, D17 | **Implemented; awaiting independent retest (M12C). Not release-ready.** |
+| M12C | Independent QA retest of the M12B release candidate | Next |
 
 Ordering notes:
 
 - M5 can run alongside M3/M4.
 - M6a needs the M3 workspace.
-- Native `QuantumComposer` migration to `ComposerSession` is a separate effort, recommended for v2.7.
+- Native `QuantumComposer` migration to `ComposerSession` is a separate effort. Since M12B it is an optional future improvement, not a v2.7 requirement (§0).
 
 ## 3. Confirmed v2.6 commitments (M7)
 
@@ -93,7 +124,7 @@ SWAP, S†, T† and other gates remain future proposals.
 | Issue | Platform | Where it is handled |
 |---|---|---|
 | Web tablet-landscape breakpoint mismatch (about 785 px content at 1024 px: Sandbox stacks, lessons don't) | Web | M3 (tiers), M6a (Challenge screen) |
-| **Challenge screen has excessive unused vertical space in landscape**, observed on a Pixel Tablet running Android 14 | Native | **Must stay tracked.** Assess in M8 and report whether a focused native fix is appropriate. Not dropped because the release is web-first. |
+| **Challenge screen has excessive unused vertical space in landscape**, observed on a Pixel Tablet running Android 14 | Native | Confirmed by M12A (D07, landscape and portrait). **Remediated in M12B:** tablet circuit scale (up to 1.5×), content-sized result panels, stacked tablet portrait with side-by-side states, 1200 dp content cap. Android 14 tablet retest pending in M12C. |
 
 ## 5. Mastery availability (D10 findings, M2)
 
@@ -126,14 +157,14 @@ Behaviour is unchanged in M2. Deciding whether the map node should match the alw
 | Independent results panel, gate inspector, palette categories | **Implemented in M3** |
 | Integrated educational inspector, scalable state presentation | **Implemented in M3.1** |
 | Challenge usability (web) | **Implemented in M6a** (shared workspace, Mastery library) |
-| Native measurement execution UI, native session adoption | Deferred (v2.7) |
+| Native measurement execution UI, native session adoption | **Optional future improvements** (M12B, §0). Not parity requirements. Native measurement placement is removed in M12B; saved measured Sandbox circuits get a recovery path. |
 | Canvas zoom | **Limited circuit scale implemented in M3.1** (D5 revised) |
 | Named circuit library | Deferred (D2) |
 | Post-measurement state | **Implemented in M4 for Run once (D7)**; reduced subsystem states remain future work |
 | CY, MCX, Notebook gate articles and examples | **Implemented in M7** (§14) |
 | New Journey chapter, 5–8 Mastery challenges, matching discoveries (§3.3) | Deferred: out of scope in the M7 brief; to be scheduled |
-| MCX on native | Not offered (no native multi-control interaction); CY uses the native CX flow |
-| Pixel Tablet Challenge layout (native) | Tracked, M8 assessment |
+| MCX on native | Offered since M10 through the shared multi-control chooser |
+| Pixel Tablet Challenge layout (native) | Remediated in M12B (D07); Android 14 retest in M12C |
 | Inspector default height and circuit visibility on smaller screens | **Improved in M6a:** the shared workspace's content-aware allocation now serves exercises; the animating inspector is capped to the available height, and exercise headers are capped at half the viewport. Further tuning tracked for M8 |
 | Composer measurement results across destinations | **Fixed in M6a:** results belong to the retained session; only circuit changes invalidate them (`V26_SHARED_ARCHITECTURE.md` §12.8) |
 | Consistent navigation and header controls | **Implemented in M5** (shell header 52 px, shell tokens, single Journey heading) |
@@ -172,6 +203,17 @@ Behaviour is unchanged in M2. Deciding whether the map node should match the alw
 |---|---|---|
 | M3 re-layout breaks key- and rect-coupled layout tests | Medium | Keep keys, and rewrite layout tests deliberately |
 | MCX changes the footprint model used by move, duplicate and validation | High (M7) | Add the list-of-controls representation behind the existing CNOT/CCX encodings. Run parity suites before and after. |
-| Native/web divergence grows | Medium | Native session adoption in v2.7 |
-| Pixel Tablet issue forgotten | Low | Tracked in §4 and part of the M8 checklist |
+| Native/web divergence grows | Medium | Accepted by the M12B platform strategy (§0). Divergence is deliberate and policy-based (`ComposerHostCapabilities`); shared models, simulation and validation keep both correct. |
+| Pixel Tablet issue forgotten | Low | Tracked in §4; remediated in M12B; M12C retests on an Android 14 tablet |
 | Version label unchanged during development | Low | Bump in M8 |
+
+## 9. Future considerations after M12B (not parity requirements)
+
+Recorded from M12A/M12B; each needs its own product decision.
+
+- D15: a "completed" review mode for Journey lessons (show the completion state and the learner's solution).
+- D16: a hint history so earlier hints can be re-read.
+- Native Composer undo/redo (M12A's most valuable missing mobile feature).
+- Native `ComposerSession` migration; native measurement execution; native Bloch measurement experiments; native replay architecture migration.
+- Learning Map concept links for Chapters 13 and 14. No association is authored in the curriculum, and M12B did not invent one.
+- iOS project migration (deployment target ≥ 15, UIScene); see `V26_M12B_QA_REMEDIATION.md` §14.

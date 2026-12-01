@@ -1,7 +1,7 @@
 // lib/models/level.dart
 
+import 'package:quantumquiz/utils/qq_trace.dart';
 import 'package:advance_math/advance_math.dart';
-import 'package:flutter/foundation.dart';
 import 'package:quantumquiz/models/quantum_circuit.dart';
 import 'package:quantumquiz/models/canonical_composer_solution.dart';
 import 'package:quantumquiz/models/selected_gate_type.dart';
@@ -102,6 +102,12 @@ class ComposerLevel extends QQLevel {
   final List<List<List<Complex>>> alternateTargetUnitaries;
   final CanonicalComposerSolution? canonicalSolution;
 
+  /// Optional educational constraint (v2.6 M12B, M12A-D05): the learner must
+  /// add at least this many gates. Fixed (non-deletable) gates do not count.
+  /// Checked only after the circuit already meets [validationMode], so it
+  /// never relaxes the scientific check. Null: no constraint (the default).
+  final int? minimumLearnerGates;
+
   const ComposerLevel({
     super.title,
     required super.taskDescription,
@@ -130,6 +136,7 @@ class ComposerLevel extends QQLevel {
     this.alternateTargetUnitaries = const [],
     this.canonicalSolution,
     this.preInsertedGates,
+    this.minimumLearnerGates,
   });
 
   factory ComposerLevel.fromBinaryString({
@@ -160,6 +167,7 @@ class ComposerLevel extends QQLevel {
     List<List<List<Complex>>> alternateTargetUnitaries = const [],
     CanonicalComposerSolution? canonicalSolution,
     Function(QuantumCircuit)? preInsertedGates,
+    int? minimumLearnerGates,
   }) {
     final int resolvedNumQubits = initialQubitsStateString.length;
     final List<Complex> convertedInitialState =
@@ -193,6 +201,7 @@ class ComposerLevel extends QQLevel {
       alternateTargetUnitaries: alternateTargetUnitaries,
       canonicalSolution: canonicalSolution,
       preInsertedGates: preInsertedGates,
+      minimumLearnerGates: minimumLearnerGates,
     );
   }
 
@@ -200,7 +209,34 @@ class ComposerLevel extends QQLevel {
     preInsertedGates?.call(quantumCircuit);
   }
 
+  /// Explicit-constraint name reported when [minimumLearnerGates] fails.
+  static const minimumLearnerGatesConstraint = 'minimum learner-added gates';
+
+  /// Gates the learner placed (fixed activity gates excluded).
+  static int learnerGateCount(QuantumCircuit circuit) =>
+      circuit.logicalGates.where((gate) => gate.isDeletable).length;
+
   ComposerValidationResult evaluateCircuit(QuantumCircuit circuit,
+      {double eps = 1e-9}) {
+    final result = _evaluateValidationMode(circuit, eps: eps);
+    final minimum = minimumLearnerGates;
+    if (minimum == null || !result.success) return result;
+    final count = learnerGateCount(circuit);
+    if (count >= minimum) return result;
+    return ComposerValidationResult(
+      success: false,
+      stateMatches: result.stateMatches,
+      tolerance: result.tolerance,
+      withinTolerance: result.withinTolerance,
+      globalPhaseMatches: result.globalPhaseMatches,
+      explicitConstraintMatches: false,
+      explicitConstraint: minimumLearnerGatesConstraint,
+      finalReason: 'the activity asks for at least $minimum learner-added '
+          'gates; the circuit has $count',
+    );
+  }
+
+  ComposerValidationResult _evaluateValidationMode(QuantumCircuit circuit,
       {double eps = 1e-9}) {
     final malformedCircuit = circuit.lastSimulationError;
     if (malformedCircuit != null) {
@@ -342,7 +378,7 @@ class ComposerLevel extends QQLevel {
     ComposerValidationResult result,
   ) {
     assert(() {
-      debugPrint(
+      qqTrace(() => 
         'ComposerLevel validation failed for "${title ?? taskDescription}".\n'
         'currentVector: ${circuit.currentState.state.toComplexList()}\n'
         'targetVector: $solutionFinalVector\n'

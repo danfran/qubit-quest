@@ -20,6 +20,9 @@ class LearningMapConceptLink {
 
   String get label =>
       targetsMastery ? '$fromChapter -> Mastery' : '$fromChapter -> $toChapter';
+
+  /// Shown on the map with a typographic arrow (v2.6 M12B, M12A-D12).
+  String get displayLabel => label.replaceAll(' -> ', ' → ');
 }
 
 @immutable
@@ -350,7 +353,7 @@ class _LearningHeaderConceptLinks extends StatelessWidget {
           runSpacing: 10,
           children: [
             for (final link in LearningMapScreen.conceptLinks)
-              _DependencyChip(link: link.label, text: link.description),
+              _DependencyChip(link: link.displayLabel, text: link.description),
           ],
         ),
       ],

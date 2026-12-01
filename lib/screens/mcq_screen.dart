@@ -821,7 +821,7 @@ class _Callout extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
+              child: MathAwareText(
                 text,
                 style: const TextStyle(
                   color: Color(0xFFD6E3F8),
@@ -917,7 +917,7 @@ class _OptionCard extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
+                child: MathAwareText(
                   text,
                   style: const TextStyle(
                     color: Colors.white,
@@ -967,7 +967,7 @@ class _ExplanationCard extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
+              child: MathAwareText(
                 text,
                 style: const TextStyle(
                   color: Color(0xFFD6E3F8),

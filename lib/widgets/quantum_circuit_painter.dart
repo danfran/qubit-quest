@@ -1,5 +1,6 @@
 // quantum_circuit_painter.dart
 
+import 'package:quantumquiz/utils/qq_trace.dart';
 import 'package:flutter/material.dart';
 import 'package:quantumquiz/theme/qubit_quest_visuals.dart';
 import 'dart:math'; // For min/max
@@ -293,7 +294,7 @@ class QuantumCircuitPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    debugPrint("Painting circuit. Canvas size: $size"); // Debug canvas size
+    qqTrace(() => "Painting circuit. Canvas size: $size"); // Debug canvas size
     final linePaint = Paint()
       ..color = wireColor ?? gridLinesColor
       ..strokeWidth = 1.0; // Ensure consistent stroke width
@@ -323,7 +324,7 @@ class QuantumCircuitPainter extends CustomPainter {
       // Calculate the vertical center Y for this qubit line
       final double lineY = getQubitCenterY(i);
       final qubitState = initialQubitStateLabels[i];
-      debugPrint(
+      qqTrace(() => 
           "  Painter: Drawing Qubit $i line and hit area at Y: $lineY. Hit range: ${lineY - hitTolerance} to ${lineY + hitTolerance}"); // Debug calculated drawing Y
 
       // Draw the qubit line
@@ -432,7 +433,7 @@ class QuantumCircuitPainter extends CustomPainter {
 
     // Draw placed gates
     for (final (primaryDrawingQubit, row) in localPlacedGates.indexed) {
-      debugPrint(
+      qqTrace(() => 
           'Drawing qubit line $primaryDrawingQubit with ${row.length} gates');
       for (final (currentX, placedGate) in row.indexed) {
         if ((previewGates == null && placedGate.id == ghostedGateId) ||
@@ -463,7 +464,7 @@ class QuantumCircuitPainter extends CustomPainter {
               gateXPosititionPerQubit[primaryDrawingQubit] * gateSpacing +
               gateSpacing / 2;
 
-          debugPrint('  Drawing GATE at $gateColumnCenterX');
+          qqTrace(() => '  Drawing GATE at $gateColumnCenterX');
 
           gateXPosititionPerQubit[primaryDrawingQubit] +=
               1; // Increment for next gate

@@ -184,7 +184,7 @@ class CompactCircuitPreview extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  _location(step),
+                  stepLocation(step),
                   style: NotebookTypography.text(
                     NotebookTextRole.circuitCaption,
                     color: QubitQuestDialog.mutedText,
@@ -199,13 +199,20 @@ class CompactCircuitPreview extends StatelessWidget {
         ],
       );
 
-  static String _location(CanonicalCircuitStep step) {
-    if (step.secondControlQubit case final second?) {
-      return 'Q${step.controlQubit}, Q$second → Q${step.targetQubit}';
+  /// Lowercase qubit names, as in the text (v2.6 M12B, M12A-D12), and
+  /// every control of a multi-controlled X.
+  @visibleForTesting
+  static String stepLocation(CanonicalCircuitStep step) {
+    final controls = [
+      ...?step.controlQubits,
+      if (step.controlQubits == null && step.controlQubit != null)
+        step.controlQubit!,
+      if (step.controlQubits == null && step.secondControlQubit != null)
+        step.secondControlQubit!,
+    ];
+    if (controls.isNotEmpty) {
+      return '${controls.map((q) => 'q$q').join(', ')} → q${step.targetQubit}';
     }
-    if (step.controlQubit case final control?) {
-      return 'Q$control → Q${step.targetQubit}';
-    }
-    return 'Q${step.targetQubit}';
+    return 'q${step.targetQubit}';
   }
 }

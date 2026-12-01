@@ -47,6 +47,17 @@ class StateVectorDisplay extends StatefulWidget {
   final ValueChanged<bool>? onNonZeroOnlyChanged;
   final Widget? visibilityControlOverride;
   final bool contentDriven;
+
+  /// Takes only the height its rows need, up to the space offered, and
+  /// scrolls beyond it (native tablet result panels, v2.6 M12B, M12A-D07).
+  /// Requires a loose (Flexible) parent; default false keeps the existing
+  /// fill-the-parent behaviour.
+  final bool shrinkToContent;
+
+  /// Shows the current state as whole terms that wrap onto new lines (the
+  /// shared structured-layout expression), never cut mid-term at the panel
+  /// edge (v2.6 M12B, M12A-D13). Implied by [structuredLayout].
+  final bool wrapStateExpression;
   final bool lightweightTypography;
 
   /// Opt-in desktop presentation: the state expression wraps between whole
@@ -78,6 +89,8 @@ class StateVectorDisplay extends StatefulWidget {
     this.onNonZeroOnlyChanged,
     this.visibilityControlOverride,
     this.contentDriven = false,
+    this.shrinkToContent = false,
+    this.wrapStateExpression = false,
     this.lightweightTypography = false,
     this.structuredLayout = false,
     this.stateLabel = '|ψ⟩',
@@ -238,7 +251,9 @@ class _StateVectorDisplayState extends State<StateVectorDisplay> {
                           ),
                           SizedBox(height: widget.dense ? 2 : 3),
                         ],
-                        if (widget.structuredLayout && currentTerms != null)
+                        if ((widget.structuredLayout ||
+                                widget.wrapStateExpression) &&
+                            currentTerms != null)
                           _WrappedStateExpression(
                             terms: currentTerms,
                             fullExpression: formatQuantumStateExpression(
@@ -281,7 +296,9 @@ class _StateVectorDisplayState extends State<StateVectorDisplay> {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: widget.contentDriven ? MainAxisSize.min : MainAxisSize.max,
+      mainAxisSize: widget.contentDriven || widget.shrinkToContent
+          ? MainAxisSize.min
+          : MainAxisSize.max,
       children: [
         if (widget.showHeader) ...[
           _buildHeader(hasTarget),
@@ -293,6 +310,8 @@ class _StateVectorDisplayState extends State<StateVectorDisplay> {
         ],
         if (widget.contentDriven)
           stateContent
+        else if (widget.shrinkToContent)
+          Flexible(child: scrollableStateContent)
         else
           Expanded(child: scrollableStateContent),
       ],

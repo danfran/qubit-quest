@@ -273,10 +273,8 @@ class _ComposerGatePaletteState extends State<ComposerGatePalette> {
     return Draggable<CircuitDragData>(
       key: const ValueKey('measurement-palette'),
       data: const CircuitDragData.measurement(),
-      feedback: Material(
-        color: Colors.transparent,
-        child: MeasurementGlyph(size: size),
-      ),
+      dragAnchorStrategy: paletteDragAnchorStrategy,
+      feedback: _centredOnPointer(MeasurementGlyph(size: size), size),
       childWhenDragging: Opacity(
         opacity: 0.46,
         child: MeasurementGlyph(size: size),
@@ -326,18 +324,43 @@ class _ComposerGatePaletteState extends State<ComposerGatePalette> {
       );
     }
     return Draggable<CircuitDragData>(
+      key: ValueKey('palette-gate-drag-${gate.type.name}'),
       data: CircuitDragData.palette(gate),
-      feedback: Material(
-        color: Colors.transparent,
-        child: QubitQuestGateTile(
+      dragAnchorStrategy: paletteDragAnchorStrategy,
+      feedback: _centredOnPointer(
+        QubitQuestGateTile(
+          key: const ValueKey('palette-drag-feedback'),
           gate: gate,
           size: buttonSize,
           fontSize: fontSize,
           onPressed: null,
         ),
+        buttonSize,
       ),
       childWhenDragging: Opacity(opacity: 0.46, child: tile()),
       child: tile(),
     );
   }
 }
+
+/// The pointer is the drop hot spot (v2.6 M12B, M12A-D02).
+///
+/// The circuit canvas resolves a drop from `DragTargetDetails.offset`, which
+/// is the pointer minus the drag anchor. Flutter's default
+/// `childDragAnchorStrategy` makes that the dragged tile's top-left corner,
+/// so a gate held by its centre landed up to half a tile above and left of
+/// the finger (a whole wire on tablets). Anchoring at the pointer and
+/// painting the tile centred on it makes the slot under the finger the one
+/// that is previewed and receives the gate, as on the web palette panel
+/// and for gates moved within the circuit.
+Offset paletteDragAnchorStrategy(
+        Draggable<Object> draggable, BuildContext context, Offset position) =>
+    Offset.zero;
+
+Widget _centredOnPointer(Widget tile, double size) => Material(
+      color: Colors.transparent,
+      child: Transform.translate(
+        offset: Offset(-size / 2, -size / 2),
+        child: tile,
+      ),
+    );

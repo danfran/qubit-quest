@@ -16,6 +16,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // These editing tests address slots in the 100% circuit geometry
+  // (40 dp pitch). v2.6 M12B scales the circuit on tablet-sized layouts;
+  // scaled editing is covered by test/v26_m12b_native_palette_drop_test.dart.
+  setUpAll(() => debugQuantumComposerCircuitScale = 1.0);
+  tearDownAll(() => debugQuantumComposerCircuitScale = null);
 
   Future<QuantumCircuit> pumpComposer(
     WidgetTester tester, {

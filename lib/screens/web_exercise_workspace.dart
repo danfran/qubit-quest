@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:quantumquiz/models/composer_check_feedback.dart';
 import 'package:quantumquiz/models/composer_policy.dart';
 import 'package:quantumquiz/models/composer_session.dart';
 import 'package:quantumquiz/models/mastery_2_presentation.dart';
@@ -39,28 +40,9 @@ class ExerciseCheckFeedback {
   factory ExerciseCheckFeedback.failure(
     ComposerLevel level,
     ComposerValidationResult result,
-  ) {
-    if (result.explicitConstraint == 'valid circuit metadata') {
-      return ExerciseCheckFeedback._(
-          false, 'Not quite yet: ${result.finalReason}');
-    }
-    final message = switch (level.validationMode) {
-      ValidationMode.finalState => result.globalPhaseMatches
-          ? 'Not quite yet. Your state differs from the target only by a '
-              'global phase (an overall factor such as −1). This activity '
-              'checks the exact amplitudes, so keep investigating.'
-          : 'Not quite yet. Your final state does not match the target. '
-              'Compare the current and target states in Results, then keep '
-              'editing.',
-      ValidationMode.physicalState => 'Not quite yet. Your final state is '
-          'not the target state, even allowing for a global phase. Compare '
-          'the amplitudes and their relative phases in Results.',
-      ValidationMode.unitary => 'Not quite yet. This activity checks what '
-          'the circuit does to every input state, not only the one shown. '
-          'Your circuit acts differently on at least one input.',
-    };
-    return ExerciseCheckFeedback._(false, message);
-  }
+  ) =>
+      ExerciseCheckFeedback._(
+          false, composerCheckFailureMessage(level, result));
 }
 
 // ── Lesson/challenge context header ─────────────────────────────────────────

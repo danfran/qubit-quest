@@ -10,6 +10,7 @@ import 'package:quantumquiz/models/qq_level.dart';
 import 'package:quantumquiz/utils/quantum_state_formatter.dart';
 import 'package:quantumquiz/widgets/qubit_quest_dialog.dart';
 import 'package:quantumquiz/widgets/executable_notebook_example_view.dart';
+import 'package:quantumquiz/widgets/latex_text.dart';
 import 'package:quantumquiz/widgets/notebook_typography.dart';
 import 'package:quantumquiz/screens/bloch_explorer_screen.dart';
 import 'package:quantumquiz/screens/quantum_composer.dart';
@@ -74,7 +75,9 @@ class ChapterCompleteScreen extends StatelessWidget {
           ),
           QubitQuestDialogButton.primary(
             label: 'Continue Journey',
-            onPressed: () => Navigator.of(context).pop(),
+            // true: continue; system Back pops null and ends the lesson
+            // chain (v2.6 M12B, M12A-D17).
+            onPressed: () => Navigator.of(context).pop(true),
           ),
         ],
         child: _ChapterCompleteBody(
@@ -104,7 +107,8 @@ class MysteryPanel extends StatelessWidget {
         actions: [
           QubitQuestDialogButton.primary(
             label: 'Experiment',
-            onPressed: () => Navigator.of(context).pop(),
+            // true: open the lesson; Back leaves (v2.6 M12B, M12A-D17).
+            onPressed: () => Navigator.of(context).pop(true),
           ),
         ],
       ),
@@ -146,7 +150,8 @@ class DiscoveryDialog extends StatelessWidget {
         QubitQuestDialogButton.primary(
           label: 'Continue Journey',
           onPressed: () {
-            Navigator.of(context).pop();
+            // true: continue; Back ends the chain (v2.6 M12B, M12A-D17).
+            Navigator.of(context).pop(true);
           },
         ),
       ],
@@ -1239,8 +1244,17 @@ class _RelatedDiscoveryChip extends StatelessWidget {
 }
 
 String _formatNotebookDisplayText(String value) {
-  return formatQuantumNotationForPlainText(value);
+  return keepKetsTogether(formatQuantumNotationForPlainText(value));
 }
+
+/// A ket never breaks across lines in Notebook prose (v2.6 M12B,
+/// M12A-D12: "between |" / "00⟩"): a word joiner follows the opening bar
+/// and spaces inside the label do not break.
+@visibleForTesting
+String keepKetsTogether(String text) => text.replaceAllMapped(
+      RegExp(r'\|([^|⟩\n]{1,24})⟩'),
+      (m) => '|\u2060${m[1]!.replaceAll(' ', '\u00A0')}⟩',
+    );
 
 class DiscoveryPrototypeChapter {
   const DiscoveryPrototypeChapter({
@@ -1458,7 +1472,7 @@ class _LearningText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
+    return MathAwareText(
       text,
       style: const TextStyle(
         color: Color(0xFFD6E3F8),

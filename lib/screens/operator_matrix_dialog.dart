@@ -12,6 +12,9 @@ class OperatorMatrixDialog extends StatefulWidget {
   final int _numQubits;
   final String teXMatrix;
 
+  /// Space reserved under the matrix for the horizontal scrollbar.
+  static const double scrollbarClearance = 16;
+
   @override
   State<StatefulWidget> createState() => _OperatorMatrixDialogState();
 }
@@ -81,21 +84,29 @@ class _OperatorMatrixDialogState extends State<OperatorMatrixDialog> {
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 controller: _matrixScrollController,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.vertical,
-                  child: SizedBox(
-                    width: matrixWidth,
-                    child: TeXView(
-                      child: TeXViewDocument(
-                        '\\(\n${widget.teXMatrix}\n\\)',
-                      ),
-                      style: TeXViewStyle(
-                        backgroundColor: QubitQuestDialog.innerColor,
-                        contentColor: Colors.white,
-                        fontStyle: TeXViewFontStyle(
-                          fontSize: _matrixFontSize(),
+                // The always-visible horizontal scrollbar is painted along
+                // the bottom edge; this strip keeps every matrix row above
+                // it (v2.6 M12B, M12A-D14).
+                child: Padding(
+                  key: const ValueKey('operator-matrix-scrollbar-clearance'),
+                  padding: const EdgeInsets.only(
+                      bottom: OperatorMatrixDialog.scrollbarClearance),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.vertical,
+                    child: SizedBox(
+                      width: matrixWidth,
+                      child: TeXView(
+                        child: TeXViewDocument(
+                          '\\(\n${widget.teXMatrix}\n\\)',
                         ),
-                        textAlign: TeXViewTextAlign.center,
+                        style: TeXViewStyle(
+                          backgroundColor: QubitQuestDialog.innerColor,
+                          contentColor: Colors.white,
+                          fontStyle: TeXViewFontStyle(
+                            fontSize: _matrixFontSize(),
+                          ),
+                          textAlign: TeXViewTextAlign.center,
+                        ),
                       ),
                     ),
                   ),

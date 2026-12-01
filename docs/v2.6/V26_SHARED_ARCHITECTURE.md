@@ -180,7 +180,17 @@ lib/widgets/composer_placement_flow.dart
 
 - Mobile keeps its own layout composition (portrait stack, landscape split). It must not get a compressed three-column layout.
 - Phase 1 (v2.6): share `ComposerSession` commands and `ComposerPlacementFlow` on web only. Native stays on `QuantumComposer` so the release does not regress mobile.
-- Phase 2 (v2.7 candidate): native adopts the session and the `ResultsPanel` (as a bottom sheet or tab) and drops `UnexecutedMeasuredCircuit` and tap-to-place M.
+- ~~Phase 2 (v2.7 candidate): native adopts the session and the `ResultsPanel`.~~ **Reclassified in M12B as an optional future improvement**, not a v2.7 deliverable (platform strategy, `V26_ROADMAP.md` §0).
+
+**Feature exposure by host capability (M12B).** A host offers a feature only if it can complete it. `ComposerHostCapabilities` (`lib/models/composer_host_capabilities.dart`) records what a host can do. `ComposerHostCapabilities.nativeComposer` has `executesMeasurements: false`, so the native `QuantumComposer` (Journey, Mastery, Sandbox, Notebook examples on Android/iOS) no longer offers measurement placement. The shared palette, measurement model, simulator, sampling and persistence are unchanged. The web laboratory Composer and web Notebook experiments keep measurement.
+
+A Sandbox circuit saved with measurements before M12B is restored as saved and is never simulated while it contains measurements. `UnexecutedMeasuredCircuit` explains this and offers **Remove measurements**: a confirmed action that removes only the measurement operations and keeps every gate in place and in order. The circuit is then persisted as a unitary program.
+
+**Shared presentation fixes that apply to both platforms (M12B):**
+- `BlochProjection` is right-handed (D03);
+- `LatexSvgPicture` renders MathJax's nested SVG viewports (`\overline`, D01);
+- `LatexText` gives formulas a spoken semantics label (D08) and unary ket signs (D12);
+- `composerCheckFailureMessage` is shared by web `ExerciseCheckFeedback` and the native Check (D05, D10).
 
 ## 8. M3 desktop workspace (as built)
 

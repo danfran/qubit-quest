@@ -1,4 +1,5 @@
 import 'circuit_program.dart';
+import 'package:quantumquiz/utils/qq_trace.dart';
 import 'package:advance_math/advance_math.dart';
 import 'package:flutter/foundation.dart'; // Import this for ChangeNotifier
 import 'package:quantumquiz/models/qq_level.dart';
@@ -426,7 +427,7 @@ class QuantumCircuit extends ChangeNotifier {
         placedGates = List.generate(currentLevel.numQubits, (index) => []) {
     currentLevel.preInsertGates(this);
     runSimulation(); // Automatically calls the simulation method
-    debugPrint(
+    qqTrace(() => 
         'QuantumCircuit initialized and simulation started automatically!');
   }
 
@@ -1810,12 +1811,12 @@ class QuantumCircuit extends ChangeNotifier {
     } else if (gateToRemove.isDeletable) {
       placedGates[qubitLine][gatePosition] = PlacedQuantumGate.emptyGate();
     } else {
-      debugPrint(
+      qqTrace(() => 
           'Gate type [${gateToRemove.gate.type}] not deletable at qubit line: $qubitLine and gate position: $gatePosition');
       return false;
     }
 
-    debugPrint(
+    qqTrace(() => 
         'Gate type [${gateToRemove.gate.type}] removed at qubit line: $qubitLine and gate position: $gatePosition');
 
     // Second phase, we need to scroll left what is scrollable.
@@ -1877,7 +1878,7 @@ class QuantumCircuit extends ChangeNotifier {
     } finally {
       _suppressStructuralNotifications = false;
     }
-    debugPrint(
+    qqTrace(() => 
         "Circuit cleared. Total placed gates: ${placedGates.length}"); // Debug debugPrint
     // ** Notify listeners that the state has changed **
     notifyListeners();
@@ -1991,7 +1992,7 @@ class QuantumCircuit extends ChangeNotifier {
           ? gateSystemMatrix
           : gateSystemMatrix.tensorProduct(columnOverallMatrix);
 
-      debugPrint(gateSystemMatrix.toString());
+      qqTrace(() => gateSystemMatrix.toString());
 
       if (gate.targetQubitIndex != null && gate.controlQubits.isNotEmpty) {
         // A controlled operator spans to its highest operand; skip past it.
@@ -2043,9 +2044,9 @@ class QuantumCircuit extends ChangeNotifier {
     simulationRunCount++;
     try {
       QuantumMatrix circuitMatrix = getOverallCircuitMatrix();
-      debugPrint("Initial state: $initialState");
+      qqTrace(() => "Initial state: $initialState");
       currentState = initialState.applyMatrix(circuitMatrix);
-      debugPrint("Final state: $initialState");
+      qqTrace(() => "Final state: $initialState");
       lastSimulationError = null;
     } on MalformedCircuitException catch (error) {
       lastSimulationError = error;

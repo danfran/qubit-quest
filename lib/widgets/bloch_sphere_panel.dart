@@ -25,13 +25,17 @@ class BlochGestureResolver {
           ? BlochSphereGestureMode.state
           : BlochSphereGestureMode.orbit;
 
+  /// Direct manipulation (v2.6 M12B): the sphere's near surface follows
+  /// the finger. Dragging right turns the camera clockwise as seen from +Z
+  /// (yaw grows, azimuth −yaw shrinks); dragging down raises the camera
+  /// (pitch grows), so the top of the sphere tilts toward the viewer.
   static BlochCamera orbit({
     required BlochCamera camera,
     required Offset dragDelta,
   }) =>
       camera.orbit(
         deltaYaw: dragDelta.dx * orbitSensitivity,
-        deltaPitch: -dragDelta.dy * orbitSensitivity,
+        deltaPitch: dragDelta.dy * orbitSensitivity,
       );
 }
 
@@ -390,6 +394,30 @@ class _LiveValues extends StatelessWidget {
       );
 }
 
+/// Projects Bloch-space points onto the canvas (v2.6 M12B, D03).
+///
+/// Conventions, all right-handed:
+/// * Bloch space: +X = |+⟩, +Y = |+i⟩, +Z = |0⟩, with X × Y = Z.
+/// * The camera sits on the unit sphere at azimuth `α = −yaw` (measured
+///   from +X toward +Y) and elevation `pitch` (positive = above the
+///   equator), looking at the origin. Its unit vector is
+///   `toward = (cos p·cos α, cos p·sin α, sin p)`.
+/// * View frame: `right = (−sin α, cos α, 0)`, `up = toward × right`
+///   = `(−sin p·cos α, −sin p·sin α, cos p)`, so `right × up = toward`:
+///   (right, up, toward-the-viewer) is a right-handed frame and the drawing
+///   is never a mirror image.
+/// * Canvas pixels: x grows to the right, y grows downwards, so a point is
+///   drawn at `center + (right·R, −up·R)`.
+/// * [projectWithDepth]'s `depth` is the component toward the viewer:
+///   `depth ≥ 0` is the near hemisphere (drawn bright), `depth < 0` is
+///   behind the sphere's silhouette (drawn faint).
+/// * [stateForPoint] inverts the projection on the near hemisphere, so a
+///   dragged vector tip stays under the finger.
+///
+/// The default camera (yaw −0.55, pitch 0.32) is the textbook view: +X
+/// toward the viewer and lower left, +Y to the right, +Z up. Up to v2.6
+/// M12A the projection drew +Y toward the viewer with +X to the right,
+/// which is a reflection (M12A-D03).
 class BlochProjection {
   const BlochProjection({required this.size, required this.camera});
   final Size size;
@@ -399,8 +427,8 @@ class BlochProjection {
   double get radius => math.min(size.width, size.height) * .38 * camera.zoom;
 
   Offset project(double x, double y, double z) {
-    final rotated = _rotate(x, y, z);
-    return center + Offset(rotated.$1 * radius, -rotated.$3 * radius);
+    final v = viewCoordinates(x, y, z);
+    return center + Offset(v.right * radius, -v.up * radius);
   }
 
   Offset safeLabelCenter(
@@ -419,36 +447,60 @@ class BlochProjection {
 
   ({Offset point, double depth}) projectWithDepth(
       double x, double y, double z) {
-    final rotated = _rotate(x, y, z);
+    final v = viewCoordinates(x, y, z);
     return (
-      point: center + Offset(rotated.$1 * radius, -rotated.$3 * radius),
-      depth: rotated.$2,
+      point: center + Offset(v.right * radius, -v.up * radius),
+      depth: v.toward,
     );
   }
 
+  /// The near-hemisphere state under [point] (canvas coordinates).
   BlochState stateForPoint(Offset point, {required double globalPhase}) {
-    final sx = ((point.dx - center.dx) / radius).clamp(-1.0, 1.0);
-    final sz = (-(point.dy - center.dy) / radius).clamp(-1.0, 1.0);
-    final sy = math.sqrt(math.max(0, 1 - sx * sx - sz * sz));
-    final world = _inverseRotate(sx, sy, sz);
+    var right = (point.dx - center.dx) / radius;
+    var up = -(point.dy - center.dy) / radius;
+    final planar = math.sqrt(right * right + up * up);
+    if (planar > 1) {
+      right /= planar;
+      up /= planar;
+    }
+    final toward = math.sqrt(math.max(0, 1 - right * right - up * up));
+    final world = worldFromView(right, up, toward);
     return BlochState.fromCartesian(world.$1, world.$2, world.$3,
         globalPhase: globalPhase);
   }
 
-  (double, double, double) _rotate(double x, double y, double z) {
-    final cy = math.cos(camera.yaw), sy = math.sin(camera.yaw);
+  /// The camera's orthonormal frame in Bloch coordinates.
+  ({
+    (double, double, double) right,
+    (double, double, double) up,
+    (double, double, double) toward,
+  }) get frame {
+    final ca = math.cos(-camera.yaw), sa = math.sin(-camera.yaw);
     final cp = math.cos(camera.pitch), sp = math.sin(camera.pitch);
-    final x1 = x * cy - y * sy;
-    final y1 = x * sy + y * cy;
-    return (x1, y1 * cp + z * sp, -y1 * sp + z * cp);
+    return (
+      right: (-sa, ca, 0.0),
+      up: (-sp * ca, -sp * sa, cp),
+      toward: (cp * ca, cp * sa, sp),
+    );
   }
 
-  (double, double, double) _inverseRotate(double x, double y, double z) {
-    final cp = math.cos(camera.pitch), sp = math.sin(camera.pitch);
-    final cy = math.cos(camera.yaw), sy = math.sin(camera.yaw);
-    final y1 = y * cp - z * sp;
-    final z1 = y * sp + z * cp;
-    return (x * cy + y1 * sy, -x * sy + y1 * cy, z1);
+  /// Components of a Bloch-space point along the view frame.
+  ({double right, double up, double toward}) viewCoordinates(
+      double x, double y, double z) {
+    final f = frame;
+    double dot((double, double, double) a) => a.$1 * x + a.$2 * y + a.$3 * z;
+    return (right: dot(f.right), up: dot(f.up), toward: dot(f.toward));
+  }
+
+  /// The inverse of [viewCoordinates] (the frame is orthonormal).
+  (double, double, double) worldFromView(
+      double right, double up, double toward) {
+    final f = frame;
+    return (
+      right * f.right.$1 + up * f.up.$1 + toward * f.toward.$1,
+      right * f.right.$2 + up * f.up.$2 + toward * f.toward.$2,
+      right * f.right.$3 + up * f.up.$3 + toward * f.toward.$3,
+    );
   }
 }
 

@@ -55,27 +55,10 @@ class MasteryActivityHeader extends StatelessWidget
                   Expanded(
                     child: Semantics(
                       header: true,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (isCompleted) const _CompletedHeaderLabel(),
-                          Text(
-                            title,
-                            key: const ValueKey('canonical-mastery-title'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: QubitQuestTypography.heading,
-                          ),
-                          if (subtitle.isNotEmpty)
-                            Text(
-                              subtitle,
-                              key: const ValueKey('canonical-mastery-subtitle'),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: QubitQuestTypography.supporting,
-                            ),
-                        ],
+                      child: _MasteryHeaderTitles(
+                        title: title,
+                        subtitle: subtitle,
+                        isCompleted: isCompleted,
                       ),
                     ),
                   ),
@@ -525,10 +508,8 @@ class _LevelHeaderTitleBlock extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (isCompleted) const _CompletedHeaderLabel(),
-        Text(
+        ActivityIdentityTitle(
           title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: compact ? 16 : 19,
             fontWeight: FontWeight.w800,
@@ -644,5 +625,163 @@ class _LevelHeaderBackButton extends StatelessWidget {
       splashRadius: 22,
       tooltip: 'Back',
     );
+  }
+}
+
+/// An activity's identity on one line (v2.6 M12B, M12A-D11): when
+/// "Mastery Challenge 12" does not fit at the learner's text size, the
+/// shorter "Challenge 12" (or, on the narrowest headers, "#12" beside the
+/// Mastery icon) keeps the number visible instead of truncating to
+/// "Mastery Ch…". The text scale is never reduced, and the semantics
+/// label keeps the full title.
+class ActivityIdentityTitle extends StatelessWidget {
+  const ActivityIdentityTitle(this.title,
+      {super.key, this.textKey, required this.style});
+
+  final String title;
+  final TextStyle style;
+
+  /// Key of the rendered [Text].
+  final Key? textKey;
+
+  static String shortened(String title) =>
+      title.replaceFirst(RegExp(r'^Mastery Challenge '), 'Challenge ');
+
+  /// The shortest form keeps only the number ("#12").
+  static String numberOnly(String title) =>
+      title.replaceFirst(RegExp(r'^(?:Mastery )?Challenge '), '#');
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    return LayoutBuilder(builder: (context, constraints) {
+      var shown = title;
+      if (constraints.hasBoundedWidth) {
+        bool fits(String candidate) {
+          final painter = TextPainter(
+            text: TextSpan(text: candidate, style: style),
+            maxLines: 1,
+            textScaler: scaler,
+            textDirection: direction,
+          )..layout();
+          final result = painter.width <= constraints.maxWidth;
+          painter.dispose();
+          return result;
+        }
+
+        for (final candidate in [
+          title,
+          shortened(title),
+          numberOnly(title),
+        ]) {
+          shown = candidate;
+          if (fits(candidate)) break;
+        }
+      }
+      return Text(
+        shown,
+        key: textKey,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        semanticsLabel: title,
+        style: style,
+      );
+    });
+  }
+}
+
+/// Title and subtitle of the canonical Mastery header within its fixed
+/// height (v2.6 M12B, M12A-D11). At large text sizes the full title wraps
+/// (up to three lines) rather than truncating to "Mastery Ch…", and the
+/// subtitle gives up lines first. Only if the wrapped title cannot fit does
+/// it fall back to "Challenge N" or "#N".
+class _MasteryHeaderTitles extends StatelessWidget {
+  const _MasteryHeaderTitles({
+    required this.title,
+    required this.subtitle,
+    required this.isCompleted,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool isCompleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    return LayoutBuilder(builder: (context, constraints) {
+      const titleStyle = QubitQuestTypography.heading;
+      const subtitleStyle = QubitQuestTypography.supporting;
+      TextPainter paint(String text, TextStyle style, int? lines) =>
+          TextPainter(
+            text: TextSpan(text: text, style: style),
+            maxLines: lines,
+            textScaler: scaler,
+            textDirection: direction,
+          )..layout(maxWidth: constraints.maxWidth);
+      // Height left for text (the completed label takes one line).
+      var budget = constraints.hasBoundedHeight
+          ? constraints.maxHeight - (isCompleted ? 18 : 0)
+          : double.infinity;
+      var shown = title;
+      var titleLines = 1;
+      final oneLine = paint(title, titleStyle, 1);
+      if (oneLine.didExceedMaxLines) {
+        var wrapped = false;
+        for (final lines in const [2, 3]) {
+          final painter = paint(title, titleStyle, lines);
+          final fits =
+              !painter.didExceedMaxLines && painter.height <= budget;
+          painter.dispose();
+          if (fits) {
+            titleLines = lines;
+            wrapped = true;
+            break;
+          }
+        }
+        if (!wrapped) {
+          shown = ActivityIdentityTitle.shortened(title);
+          if (paint(shown, titleStyle, 1).didExceedMaxLines) {
+            shown = ActivityIdentityTitle.numberOnly(title);
+          }
+        }
+      }
+      oneLine.dispose();
+      final titlePainter = paint(shown, titleStyle, titleLines);
+      budget -= titlePainter.height;
+      titlePainter.dispose();
+      final subtitleLine = paint('A', subtitleStyle, 1);
+      final subtitleLines = subtitle.isEmpty
+          ? 0
+          : budget.isInfinite
+              ? 2
+              : (budget / subtitleLine.height).floor().clamp(0, 2);
+      subtitleLine.dispose();
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (isCompleted) const _CompletedHeaderLabel(),
+          Text(
+            shown,
+            key: const ValueKey('canonical-mastery-title'),
+            maxLines: titleLines,
+            overflow: TextOverflow.ellipsis,
+            semanticsLabel: shown == title ? null : title,
+            style: titleStyle,
+          ),
+          if (subtitleLines > 0)
+            Text(
+              subtitle,
+              key: const ValueKey('canonical-mastery-subtitle'),
+              maxLines: subtitleLines,
+              overflow: TextOverflow.ellipsis,
+              style: subtitleStyle,
+            ),
+        ],
+      );
+    });
   }
 }

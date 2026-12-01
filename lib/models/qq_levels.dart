@@ -3605,7 +3605,7 @@ final List<QQLevel> _authoredQQLevels = [
         'A circuit is not judged by how many gates it contains. Try making a longer route where part of the route erases itself.',
     discoveryTitle: 'Equivalent Results',
     discoveryText:
-        'Three X gates still ended at |1⟩ because two of them canceled as a pair. The whole circuit matters more than any single step.',
+        'Your longer route still ended at |1⟩ because its extra X gates canceled in pairs. The whole circuit matters more than any single step.',
     keyInsight: 'A circuit has an overall effect, and some steps can cancel.',
     whyItMatters:
         'Later puzzles use the same idea with less obvious gates: build a useful transformation by combining pieces that may undo, redirect, or reveal each other.',
@@ -3615,7 +3615,7 @@ final List<QQLevel> _authoredQQLevels = [
       'Two neighboring X gates cancel; the remaining X sets the final state.',
     ],
     solutionExplanation:
-        'X then X then X reaches |1⟩ because one pair of flips cancels. The circuit is longer, but its net effect is still a single flip.',
+        'An odd number of X gates, such as X then X then X, reaches |1⟩ because the extra flips cancel in pairs. The circuit is longer, but its net effect is still a single flip.',
     numQubits: 1,
     initialQubitsStateString: '0',
     availableGates: [
@@ -3625,6 +3625,8 @@ final List<QQLevel> _authoredQQLevels = [
       [Complex.zero()],
       [Complex.one()],
     ],
+    // "after adding more than one gate" (v2.6 M12B, M12A-D05).
+    minimumLearnerGates: 2,
   ),
 
   ComposerLevel.fromBinaryString(
@@ -4929,6 +4931,7 @@ ComposerLevel _withCanonicalSolution(
       alternateTargetUnitaries: level.alternateTargetUnitaries,
       canonicalSolution: canonicalSolution,
       preInsertedGates: level.preInsertedGates,
+      minimumLearnerGates: level.minimumLearnerGates,
     );
 
 QQLevel _withMasteryMetadata(QQLevel level, int challengeIndex) {
@@ -4966,6 +4969,7 @@ QQLevel _withMasteryMetadata(QQLevel level, int challengeIndex) {
         alternateTargetUnitaries: level.alternateTargetUnitaries,
         canonicalSolution: level.canonicalSolution,
         preInsertedGates: level.preInsertedGates,
+        minimumLearnerGates: level.minimumLearnerGates,
       );
     case ConceptCheckLevel():
       return ConceptCheckLevel(

@@ -3,6 +3,10 @@ import '../widgets/sandbox_load_recovery.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:quantumquiz/utils/qq_trace.dart';
+import 'package:quantumquiz/widgets/circuit_layout_metrics.dart';
+import 'package:quantumquiz/models/composer_host_capabilities.dart';
+import 'package:quantumquiz/models/composer_check_feedback.dart';
 import 'package:quantumquiz/screens/multi_controlled_gate_placement_dialog.dart';
 import 'package:quantumquiz/models/circuit_save_queue.dart';
 import 'package:quantumquiz/widgets/circuit_save_status.dart';
@@ -112,6 +116,11 @@ bool requiresRotationAngleSelection(Gate gate) {
   return gate.requiresAngle && gate.angle == null;
 }
 
+/// Pins the tablet circuit display scale (v2.6 M12B) for tests written
+/// against the 100% circuit geometry; null uses the responsive scale.
+@visibleForTesting
+double? debugQuantumComposerCircuitScale;
+
 class QuantumComposer extends StatefulWidget {
   final NumericActivityDomain activityDomain;
   final int levelId;
@@ -124,6 +133,10 @@ class QuantumComposer extends StatefulWidget {
   final SandboxProgramSnapshot? initialSandboxProgram;
   final SandboxPersistenceStore sandboxPersistenceStore;
   final MasteryChallengeDefinition? masteryChallenge;
+
+  /// What this host offers (v2.6 M12B): the native Composer runs unitary
+  /// circuits only, so it does not offer measurement placement.
+  final ComposerHostCapabilities capabilities;
 
   const QuantumComposer({
     super.key,
@@ -138,6 +151,7 @@ class QuantumComposer extends StatefulWidget {
     this.initialSandboxProgram,
     this.sandboxPersistenceStore = const SandboxPersistenceStore(),
     this.masteryChallenge,
+    this.capabilities = ComposerHostCapabilities.nativeComposer,
   });
 
   @override
@@ -260,11 +274,11 @@ class _QuantumComposerState extends State<QuantumComposer>
       unawaited(_scheduleSandboxPersistence());
     }
 
-    debugPrint('Task: $_taskDescription');
-    debugPrint('Number of qubits: $_numQubits');
-    debugPrint('Initial state: $_initialState');
-    debugPrint('Available gates: $_availableGates');
-    debugPrint('Solution vector: $_solutionVector');
+    qqTrace(() => 'Task: $_taskDescription');
+    qqTrace(() => 'Number of qubits: $_numQubits');
+    qqTrace(() => 'Initial state: $_initialState');
+    qqTrace(() => 'Available gates: $_availableGates');
+    qqTrace(() => 'Solution vector: $_solutionVector');
   }
 
   @override
@@ -399,7 +413,7 @@ class _QuantumComposerState extends State<QuantumComposer>
             "Drag a gate onto the circuit."; // Default message for drag mode
       }
     });
-    debugPrint('Interaction mode set to: $_currentMode');
+    qqTrace(() => 'Interaction mode set to: $_currentMode');
   }
 
   Future<void> _handleGateDrop(ComposerCircuitDropIntent intent) async {
@@ -410,7 +424,7 @@ class _QuantumComposerState extends State<QuantumComposer>
     final tappedQubitLine = destination.location.qubit;
     final insertionPosition = destination.location.column;
 
-    debugPrint(
+    qqTrace(() => 
         'Dropped on Qubit line: $tappedQubitLine at insertion position: $insertionPosition');
 
     if (intent.data.isPlaced) {
@@ -450,7 +464,7 @@ class _QuantumComposerState extends State<QuantumComposer>
       String gateLabel = droppedGate.label;
 
       if (_numQubits == 1) {
-        debugPrint(
+        qqTrace(() => 
             'Cannot place $gateLabel on single qubit or invalid target.');
         // Optionally provide feedback
         return;
@@ -469,14 +483,14 @@ class _QuantumComposerState extends State<QuantumComposer>
       }
 
       if (controlQubitLine != null && tappedQubitLine != controlQubitLine) {
-        debugPrint(
+        qqTrace(() => 
             '$gateLabel placement (control line = $_cnotControlQubit and target line = $tappedQubitLine).');
         editOutcome = _circuit.insertDoubleGateWithOutcome(
             droppedGate, insertionPosition, tappedQubitLine, controlQubitLine);
-        debugPrint(
+        qqTrace(() => 
             "Gate $gateLabel inserted at position $insertionPosition on qubits $tappedQubitLine and $controlQubitLine.");
       } else {
-        debugPrint(
+        qqTrace(() => 
             'Invalid $gateLabel placement (control == target or not enough qubits).');
         // Optionally provide feedback
         return;
@@ -499,7 +513,7 @@ class _QuantumComposerState extends State<QuantumComposer>
           controls);
     } else if (droppedGateType == SelectedGateType.ccnot) {
       if (_numQubits < 3) {
-        debugPrint(
+        qqTrace(() => 
             'Cannot place CCNOT on less than 3 qubits circuit or invalid target.');
         // Optionally provide feedback
         return;
@@ -512,7 +526,7 @@ class _QuantumComposerState extends State<QuantumComposer>
           _ccnotControl2Qubit != null &&
           tappedQubitLine != _ccnotControl1Qubit &&
           tappedQubitLine != _ccnotControl2Qubit) {
-        debugPrint(
+        qqTrace(() => 
             'CCNOT placement (control line 1 = $_ccnotControl1Qubit, control line 2 = $_ccnotControl2Qubit and target line = $tappedQubitLine).');
         editOutcome = _circuit.insertTripleGateWithOutcome(
             droppedGate,
@@ -520,10 +534,10 @@ class _QuantumComposerState extends State<QuantumComposer>
             tappedQubitLine,
             _ccnotControl1Qubit!,
             _ccnotControl2Qubit!);
-        debugPrint(
+        qqTrace(() => 
             "Gate CCNOT inserted at position $insertionPosition on qubits $tappedQubitLine, $_ccnotControl1Qubit and $_ccnotControl2Qubit.");
       } else {
-        debugPrint(
+        qqTrace(() => 
             'Invalid CCNOT placement (control == target or not enough qubits).');
         // Optionally provide feedback
         return;
@@ -534,7 +548,7 @@ class _QuantumComposerState extends State<QuantumComposer>
         gateType: droppedGateType,
       );
       if (selectedAngle == null) {
-        debugPrint(
+        qqTrace(() => 
             'Rotation angle selection cancelled for $droppedGateType. Gate not inserted.');
         return;
       } else {
@@ -543,12 +557,12 @@ class _QuantumComposerState extends State<QuantumComposer>
         editOutcome = _circuit.insertSingleGateWithOutcome(
             updatedRotationGate, insertionPosition, tappedQubitLine);
       }
-      debugPrint(
+      qqTrace(() => 
           "Gate inserted at position $insertionPosition on qubit $tappedQubitLine.");
     } else if (droppedGateType != SelectedGateType.draggedGate) {
       editOutcome = _circuit.insertSingleGateWithOutcome(
           droppedGate, insertionPosition, tappedQubitLine);
-      debugPrint(
+      qqTrace(() => 
           "Gate inserted at position $insertionPosition on qubit $tappedQubitLine.");
     }
 
@@ -611,7 +625,7 @@ class _QuantumComposerState extends State<QuantumComposer>
     if (footprint == null || !footprint.isParameterEditable) return;
     if (footprint.gate.angle == null) {
       assert(() {
-        debugPrint(
+        qqTrace(() => 
           'Selected ${footprint.type} gate ${footprint.id} has no angle; '
           'opening the picker so it can be repaired.',
         );
@@ -719,10 +733,10 @@ class _QuantumComposerState extends State<QuantumComposer>
   }
 
   void _handleCircuitTap(PlacedGateRef? hit) {
-    debugPrint('Tap detected.');
+    qqTrace(() => 'Tap detected.');
 
     if (_currentMode == SelectedGateType.delete) {
-      debugPrint('In delete mode.');
+      qqTrace(() => 'In delete mode.');
       final outcome = hit == null
           ? CircuitEditOutcome.notFound
           : _circuit.removeLogicalGateByIdWithOutcome(hit.id);
@@ -736,7 +750,7 @@ class _QuantumComposerState extends State<QuantumComposer>
           _currentInstructionMessage = "Gate deleted."; // Reset message
         });
       } else {
-        debugPrint('Gate not deleted.');
+        qqTrace(() => 'Gate not deleted.');
         setState(() {
           _currentInstructionMessage = "Gate not deleted."; // Reset message
         });
@@ -791,11 +805,11 @@ class _QuantumComposerState extends State<QuantumComposer>
   }
 
   void _runSimulation({bool manualCheck = false}) {
-    debugPrint("Running simulation...");
+    qqTrace(() => "Running simulation...");
 
     // ** Call the void simulation method on the circuit **
     // This method executes the simulation and updates circuit.currentState internally.
-    debugPrint(_circuit.toString());
+    qqTrace(() => _circuit.toString());
     if (_circuit.hasMeasurements) return;
     _circuit.runSimulation();
     final simulationError = _circuit.lastSimulationError;
@@ -830,7 +844,7 @@ class _QuantumComposerState extends State<QuantumComposer>
         _checkFeedbackSuccess = false;
       });
     }
-    debugPrint("Simulation finished.");
+    qqTrace(() => "Simulation finished.");
   }
 
   void _showInvalidCircuitMessage(String message) {
@@ -880,7 +894,8 @@ class _QuantumComposerState extends State<QuantumComposer>
     if (_isShowingCompletionDialog) return;
 
     // Only check if not already completed to avoid re-triggering
-    bool match = widget.level.validateCircuit(_circuit);
+    final result = widget.level.evaluateCircuit(_circuit);
+    bool match = result.success;
     if (match) {
       final discoveryTitle = widget.level.discoveryTitle?.trim();
       final unlocksNotebookEntry = discoveryTitle != null &&
@@ -931,10 +946,14 @@ class _QuantumComposerState extends State<QuantumComposer>
           gateCounts: _adaptiveGateCounts(),
           correct: false,
         );
+        // The shared explanation (v2.6 M12B): names the exact-state,
+        // global-phase, every-input (M12A-D10) or explicit-constraint
+        // (M12A-D05) reason instead of a generic retry message.
         _setCheckFeedback(
           success: false,
           title: 'Not yet',
-          message: 'Adjust the gates and try again.',
+          message: composerCheckFailureMessage(widget.level, result)
+              .replaceFirst(RegExp(r'^Not quite yet[.:]\s*'), ''),
           adaptiveInsight: adaptiveInsight,
         );
       } else if (_checkFeedbackSuccess) {
@@ -1094,18 +1113,19 @@ class _QuantumComposerState extends State<QuantumComposer>
             onPressed: () => Navigator.of(ctx).pop(),
           ),
         ],
-        child: Text(
-          intro,
-          style: const TextStyle(
-            color: Color(0xFFD6E3F8),
-            fontSize: 15,
-            height: 1.45,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        // Math-aware (v2.6 M12B, M12A-D04): intros such as J63, J67 and
+        // M44 contain \( … \) formulas that plain Text printed as TeX.
+        child: MathAwareText(intro, style: _dialogBodyStyle),
       ),
     );
   }
+
+  static const _dialogBodyStyle = TextStyle(
+    color: Color(0xFFD6E3F8),
+    fontSize: 15,
+    height: 1.45,
+    fontWeight: FontWeight.w600,
+  );
 
   void _showNextHint() {
     final nextIndex = _currentHintIndex + 1;
@@ -1129,15 +1149,7 @@ class _QuantumComposerState extends State<QuantumComposer>
           ),
           child: Padding(
             padding: const EdgeInsets.all(14),
-            child: Text(
-              _hints[nextIndex],
-              style: const TextStyle(
-                color: Color(0xFFD6E3F8),
-                fontSize: 15,
-                height: 1.45,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            child: MathAwareText(_hints[nextIndex], style: _dialogBodyStyle),
           ),
         ),
       ),
@@ -1150,7 +1162,7 @@ class _QuantumComposerState extends State<QuantumComposer>
       _handleCommittedCircuitEdit(outcome, clearSelection: true);
       return;
     }
-    debugPrint('Circuit cleared.');
+    qqTrace(() => 'Circuit cleared.');
     _setInteractionMode(SelectedGateType.none); // Reset mode
     _cnotControlQubit = null;
     _ccnotControl1Qubit = null;
@@ -1331,18 +1343,31 @@ class _QuantumComposerState extends State<QuantumComposer>
     final body = LayoutBuilder(builder: (context, constraints) {
       final bool compact = constraints.maxWidth < 720;
       final bool short = constraints.maxHeight < 560;
+      // v2.6 M12B (M12A-D07): tablets get a larger circuit and a stacked
+      // portrait layout; phones keep their geometry.
+      final bool tablet = !compact && !short;
+      final bool tabletPortrait =
+          tablet && constraints.maxHeight > constraints.maxWidth * 1.15;
+      final double circuitScale =
+          tablet ? _tabletCircuitScale(constraints.maxHeight) : 1.0;
+      _tabletLayout = tablet;
       final Widget circuitCard = _buildCircuitCard(
         compact: short,
         showHeader: false,
-      );
-      final Widget statePanel = _buildPortraitStateSection(
-        short: short,
+        scale: circuitScale,
       );
       final double contentTopPadding = short ? 3 : 5;
       final double contentBottomPadding = short ? 6 : (compact ? 8 : 10);
       final double contentHeight = math.max(
         0,
         constraints.maxHeight - contentTopPadding - contentBottomPadding,
+      );
+      final Widget statePanel = _buildPortraitStateSection(
+        short: short,
+        sideBySide: tabletPortrait,
+        // Long (e.g. 32-row) states scroll inside their panels so Check
+        // Result stays on screen.
+        sideBySideMaxHeight: contentHeight * .3,
       );
 
       return Padding(
@@ -1352,7 +1377,7 @@ class _QuantumComposerState extends State<QuantumComposer>
           compact ? 12 : 16,
           contentBottomPadding,
         ),
-        child: compact
+        child: compact || tabletPortrait
             ? SingleChildScrollView(
                 key: const ValueKey('portrait-composer-page-scroll'),
                 child: _buildPortraitComposerLayout(
@@ -1360,14 +1385,28 @@ class _QuantumComposerState extends State<QuantumComposer>
                   statePanel: statePanel,
                   short: short,
                   availableHeight: contentHeight,
+                  circuitScale: circuitScale,
+                  densePalette: !tabletPortrait,
                 ),
               )
-            : SizedBox(
-                height: contentHeight,
-                child: _buildLandscapeComposerLayout(
-                  circuitCard: circuitCard,
-                  short: short,
-                  availableHeight: contentHeight,
+            : Center(
+                // Very wide displays: keep the activity together.
+                child: ConstrainedBox(
+                  key: const ValueKey('composer-content-width-cap'),
+                  constraints: const BoxConstraints(maxWidth: 1200),
+                  child: SizedBox(
+                    height: contentHeight,
+                    child: _buildLandscapeComposerLayout(
+                      circuitCardFor: (scale) => _buildCircuitCard(
+                        compact: short,
+                        showHeader: false,
+                        scale: scale,
+                      ),
+                      short: short,
+                      availableHeight: contentHeight,
+                      circuitScale: circuitScale,
+                    ),
+                  ),
                 ),
               ),
       );
@@ -1401,11 +1440,23 @@ class _QuantumComposerState extends State<QuantumComposer>
     );
   }
 
+  /// Display scale of the circuit on tablet layouts (v2.6 M12B): a larger
+  /// wire pitch and larger gates, up to 1.5×, while the whole drawing stays
+  /// within about half of the available height.
+  double _tabletCircuitScale(double availableHeight) {
+    final override = debugQuantumComposerCircuitScale;
+    if (override != null) return override;
+    final drawing = CircuitLayoutMetrics.drawingHeight(_numQubits);
+    return ((availableHeight * .5) / drawing).clamp(1.0, 1.5).toDouble();
+  }
+
   Widget _buildPortraitComposerLayout({
     required Widget circuitCard,
     required Widget statePanel,
     required bool short,
     required double availableHeight,
+    double circuitScale = 1.0,
+    bool densePalette = true,
   }) {
     const double sectionGap = 8;
     final bool composer = runningAsQuantumComposer();
@@ -1415,6 +1466,10 @@ class _QuantumComposerState extends State<QuantumComposer>
       availableHeight: availableHeight,
       cardPadding: _circuitCardPadding(compact: short),
     );
+    final double circuitHeight = circuitScale == 1.0
+        ? metrics.height
+        : metrics.drawingHeight * circuitScale +
+            _circuitCardPadding(compact: short).vertical;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1424,9 +1479,9 @@ class _QuantumComposerState extends State<QuantumComposer>
           _buildPortraitGoalSection(short: short),
           const SizedBox(height: sectionGap),
         ],
-        SizedBox(height: metrics.height, child: circuitCard),
+        SizedBox(height: circuitHeight, child: circuitCard),
         const SizedBox(height: sectionGap),
-        _buildGatePalette(dense: true),
+        _buildGatePalette(dense: densePalette),
         const SizedBox(height: sectionGap),
         statePanel,
         if (!composer) ...[
@@ -1439,6 +1494,8 @@ class _QuantumComposerState extends State<QuantumComposer>
 
   Widget _buildPortraitStateSection({
     required bool short,
+    bool sideBySide = false,
+    double sideBySideMaxHeight = double.infinity,
   }) {
     final List<Complex>? targetStateVector =
         runningAsQuantumComposer() ? null : _targetStateVector();
@@ -1457,12 +1514,7 @@ class _QuantumComposerState extends State<QuantumComposer>
       );
     }
 
-    return Column(
-      key: const ValueKey('portrait-state-section'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildStatePanel(
+    final Widget currentPanel = _buildStatePanel(
           summaryTitle: 'Current State',
           tone: StateVectorDisplayTone.current,
           showHeader: false,
@@ -1472,10 +1524,10 @@ class _QuantumComposerState extends State<QuantumComposer>
           nonZeroOnly: _sharedNonZeroOnly,
           visibilityControl: _buildSharedStateFilterControl(),
           dense: true,
-          contentDriven: true,
-        ),
-        SizedBox(height: short ? 6 : 8),
-        _buildStatePanel(
+          contentDriven: !sideBySide,
+          shrinkToContent: sideBySide,
+        );
+    final Widget targetPanel = _buildStatePanel(
           stateVector: targetStateVector,
           summaryTitle: 'Target State',
           stateExpressionLabel: targetExpressionLabel,
@@ -1487,8 +1539,34 @@ class _QuantumComposerState extends State<QuantumComposer>
           showVisibilityControl: false,
           nonZeroOnly: _sharedNonZeroOnly,
           dense: true,
-          contentDriven: true,
-        ),
+          contentDriven: !sideBySide,
+          shrinkToContent: sideBySide,
+        );
+    if (sideBySide) {
+      // Tablet portrait (v2.6 M12B): current and target side by side,
+      // each sized to its own rows and scrolling beyond the cap.
+      Widget capped(Widget panel) => ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: sideBySideMaxHeight),
+            child: panel,
+          );
+      return Row(
+        key: const ValueKey('portrait-state-section'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: capped(currentPanel)),
+          const SizedBox(width: 10),
+          Expanded(child: capped(targetPanel)),
+        ],
+      );
+    }
+    return Column(
+      key: const ValueKey('portrait-state-section'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        currentPanel,
+        SizedBox(height: short ? 6 : 8),
+        targetPanel,
       ],
     );
   }
@@ -1555,9 +1633,10 @@ class _QuantumComposerState extends State<QuantumComposer>
   }
 
   Widget _buildLandscapeComposerLayout({
-    required Widget circuitCard,
+    required Widget Function(double scale) circuitCardFor,
     required bool short,
     required double availableHeight,
+    double circuitScale = 1.0,
   }) {
     final double gap = short ? 6 : 10;
     final double toolbarHeight = short ? 76 : 116;
@@ -1580,6 +1659,18 @@ class _QuantumComposerState extends State<QuantumComposer>
       availableHeight: circuitAvailableHeight,
       cardPadding: _circuitCardPadding(compact: short),
     );
+    // The tablet scale never exceeds the height left for the circuit after
+    // the goal and palette (M12B on-device finding: with Mastery 45's tall
+    // task panel a screen-based 1.5× hid q4).
+    final padding = _circuitCardPadding(compact: short);
+    final double scale = circuitScale == 1.0
+        ? 1.0
+        : math.min(
+            circuitScale,
+            math.max(
+                1.0,
+                (circuitAvailableHeight - padding.vertical) /
+                    metrics.drawingHeight));
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1597,8 +1688,10 @@ class _QuantumComposerState extends State<QuantumComposer>
                 SizedBox(height: gap),
               ],
               SizedBox(
-                height: metrics.height,
-                child: circuitCard,
+                height: scale == 1.0
+                    ? metrics.height
+                    : metrics.drawingHeight * scale + padding.vertical,
+                child: circuitCardFor(scale),
               ),
               SizedBox(height: gap),
               SizedBox(
@@ -1616,6 +1709,9 @@ class _QuantumComposerState extends State<QuantumComposer>
             actionHeight: actionHeight,
             gap: gap,
             short: short,
+            // Tablets (v2.6 M12B, M12A-D07): panels take the rows they
+            // need instead of stretching two rows to full height.
+            fitContent: circuitScale != 1.0,
           ),
         ),
       ],
@@ -1641,6 +1737,7 @@ class _QuantumComposerState extends State<QuantumComposer>
     required double actionHeight,
     required double gap,
     required bool short,
+    bool fitContent = false,
   }) {
     final bool hasTargetState = targetStateVector != null;
     final String? targetExpression = _targetStateDisplayExpression();
@@ -1656,6 +1753,7 @@ class _QuantumComposerState extends State<QuantumComposer>
       visibilityControl:
           hasTargetState ? _buildSharedStateFilterControl() : null,
       dense: true,
+      shrinkToContent: fitContent,
     );
     final Widget? targetStatePanel = targetStateVector == null
         ? null
@@ -1671,15 +1769,19 @@ class _QuantumComposerState extends State<QuantumComposer>
             showVisibilityControl: false,
             nonZeroOnly: _sharedNonZeroOnly,
             dense: true,
+            shrinkToContent: fitContent,
           );
+    Widget slot(Widget panel) => fitContent
+        ? Flexible(fit: FlexFit.loose, child: panel)
+        : Expanded(child: panel);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: currentStatePanel),
+        slot(currentStatePanel),
         if (targetStatePanel != null) ...[
           SizedBox(height: gap),
-          Expanded(child: targetStatePanel),
+          slot(targetStatePanel),
         ],
         if (actionHeight > 0) ...[
           SizedBox(height: gap),
@@ -2196,6 +2298,7 @@ class _QuantumComposerState extends State<QuantumComposer>
   Widget _buildCircuitCard({
     bool compact = false,
     bool showHeader = true,
+    double scale = 1.0,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -2223,8 +2326,9 @@ class _QuantumComposerState extends State<QuantumComposer>
           ],
           Expanded(
             child: ComposerCircuitCanvas(
+              scale: scale,
               measurementPlacement:
-                  _ownsSandboxWorkspace && _placingMeasurement,
+                  _exposesMeasurementPlacement && _placingMeasurement,
               onMeasurementPlaced: () =>
                   setState(() => _placingMeasurement = false),
               circuit: _circuit,
@@ -2555,9 +2659,51 @@ class _QuantumComposerState extends State<QuantumComposer>
 
   bool _placingMeasurement = false;
 
+  /// Set by the layout pass: the current layout is a tablet layout.
+  bool _tabletLayout = false;
+
+  /// v2.6 M12B (M12A-D06): measurement placement is offered only by hosts
+  /// that can run measured circuits; this native Composer cannot.
+  bool get _exposesMeasurementPlacement =>
+      _ownsSandboxWorkspace && widget.capabilities.exposesMeasurementPlacement;
+
+  /// Deliberate recovery for a saved circuit that already contains
+  /// measurements: confirms, then removes only the measurement operations.
+  Future<void> _confirmRemoveMeasurements() async {
+    final ids = [for (final m in _circuit.measurements) m.id];
+    if (ids.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => QubitQuestDialog(
+        title: 'Remove measurements?',
+        actions: [
+          QubitQuestDialogButton.secondary(
+            label: 'Cancel',
+            onPressed: () => Navigator.of(ctx).pop(false),
+          ),
+          QubitQuestDialogButton.primary(
+            label: 'Remove measurements',
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
+        ],
+        child: Text(
+          'This removes ${ids.length == 1 ? 'the measurement' : 'all ${ids.length} measurements'} '
+          'from the circuit. Every gate stays in place and in order, and the '
+          'circuit’s final state is shown again.',
+          style: _dialogBodyStyle,
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    for (final id in ids) {
+      _circuit.removeMeasurementWithOutcome(id);
+    }
+    if (mounted) setState(() => _placingMeasurement = false);
+  }
+
   Widget _buildGatePalette({required bool dense}) {
     return ComposerGatePalette(
-      onMeasurementTap: _ownsSandboxWorkspace
+      onMeasurementTap: _exposesMeasurementPlacement
           ? () => setState(() => _placingMeasurement = !_placingMeasurement)
           : null,
       gates: _availableGates,
@@ -2589,8 +2735,18 @@ class _QuantumComposerState extends State<QuantumComposer>
     Widget? visibilityControl,
     bool dense = false,
     bool contentDriven = false,
+    bool shrinkToContent = false,
   }) {
-    if (_circuit.hasMeasurements) return const UnexecutedMeasuredCircuit();
+    if (_circuit.hasMeasurements) {
+      return UnexecutedMeasuredCircuit(
+        measurementCount: _circuit.measurements.length,
+        // Offered once, on the current-state panel of the owned Sandbox.
+        onRemoveMeasurements:
+            _ownsSandboxWorkspace && summaryTitle != 'Target State'
+                ? _confirmRemoveMeasurements
+                : null,
+      );
+    }
     return Container(
       key: ValueKey(
         summaryTitle == 'Target State'
@@ -2626,6 +2782,10 @@ class _QuantumComposerState extends State<QuantumComposer>
         visibilityControlOverride: visibilityControl,
         dense: dense,
         contentDriven: contentDriven,
+        shrinkToContent: shrinkToContent,
+        // Long (3+ qubit) states wrap by whole terms on tablets
+        // (M12A-D13); phones keep their scrollable single line.
+        wrapStateExpression: _numQubits >= 3 && _tabletLayout,
       ),
     );
   }

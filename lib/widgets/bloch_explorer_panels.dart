@@ -85,7 +85,7 @@ class BlochGatePanel extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'Gate angle: ${_formatAngle(rotationAngle)}',
+                          'Gate angle: ${formatGateAngle(rotationAngle)}',
                           style: const TextStyle(
                             color: QubitQuestDialog.mutedText,
                             fontSize: 11,
@@ -193,17 +193,23 @@ class BlochGatePanel extends StatelessWidget {
     );
   }
 
-  static String _formatAngle(double angle) {
+  @visibleForTesting
+  static String formatGateAngle(double angle) {
     final ratio = angle / math.pi;
     if (ratio.abs() < 1e-9) return '0';
     for (final denominator in [1, 2, 4, 8]) {
       final numerator = (ratio * denominator).round();
       if ((ratio - numerator / denominator).abs() < 1e-9) {
-        if (denominator == 1) return numerator == 1 ? 'π' : '$numeratorπ';
-        return '$numeratorπ/$denominator';
+        // "π/2", "−π/2", "3π/4": no unit coefficient, true minus sign
+        // (v2.6 M12B, M12A-D12; was "1π/2").
+        final sign = numerator < 0 ? '−' : '';
+        final magnitude = numerator.abs();
+        final coefficient = magnitude == 1 ? '' : '$magnitude';
+        if (denominator == 1) return '$sign$coefficientπ';
+        return '$sign$coefficientπ/$denominator';
       }
     }
-    return '${angle.toStringAsFixed(2)} rad';
+    return '${angle.toStringAsFixed(2).replaceFirst('-', '−')} rad';
   }
 }
 
@@ -563,8 +569,9 @@ class BlochStateMathPanel extends StatelessWidget {
           Text('Global phase γ: ${blochNumber(globalPhase, digits: 2)} rad',
               style: const TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
+          // Superscript exponent (v2.6 M12B, M12A-D12; was "e^(iγ)").
           const Text(
-            'Multiplying the whole state by e^(iγ) changes neither the Bloch position nor measurement probabilities. Relative phase φ, by contrast, changes the Bloch position.',
+            'Multiplying the whole state by eⁱᵞ changes neither the Bloch position nor measurement probabilities. Relative phase φ, by contrast, changes the Bloch position.',
             style: TextStyle(color: QubitQuestDialog.mutedText, height: 1.35),
           ),
         ],

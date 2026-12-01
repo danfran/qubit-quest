@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_tex/flutter_tex.dart';
+import 'package:quantumquiz/utils/math_speech.dart';
 
 /// Renders a mixed text + LaTeX string correctly.
 ///
@@ -148,11 +149,21 @@ class LatexText extends StatelessWidget {
 
     flushSpans();
 
-    if (rows.length == 1) return rows.first;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: rows,
+    final content = rows.length == 1
+        ? rows.first
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: rows,
+          );
+    // Rendered formulas are pictures: give assistive technology the whole
+    // passage in words, never raw TeX or silence (v2.6 M12B, M12A-D08).
+    if (!segments.any((segment) => !segment.isText)) return content;
+    return Semantics(
+      container: true,
+      label: mixedTextSpeech(math),
+      excludeSemantics: true,
+      child: content,
     );
   }
 
@@ -161,7 +172,41 @@ class LatexText extends StatelessWidget {
   // semantics explicitly when the delimiters themselves are removed.
   String _mathJaxSource(_Segment segment) {
     final style = segment.isDisplay ? r'\displaystyle' : r'\textstyle';
-    return '$style{${segment.content}}';
+    return '$style{${unaryKetSigns(segment.content)}}';
+  }
+
+  /// A sign that opens a ket label (`|-i\rangle`, `|+\rangle`) is unary.
+  /// TeX treats `-` between `|` and `i` as a binary operator and typesets
+  /// "| − i⟩"; bracing it gives the intended |−i⟩ (v2.6 M12B, M12A-D12).
+  /// Authored content is unchanged.
+  static String unaryKetSigns(String tex) => tex.replaceAllMapped(
+      RegExp(r'(\||\\lvert\s*)([-+])(?=\s*[A-Za-z0-9])'),
+      (m) => '${m[1]}{${m[2]}}');
+}
+
+/// Authored prose that may contain delimited math (v2.6 M12B, M12A-D04).
+///
+/// Plain prose stays an ordinary [Text]; a string with `\( … \)`,
+/// `\[ … \]` or `$ … $` segments is typeset by [LatexText] (with a spoken
+/// semantics label) instead of showing its TeX source.
+class MathAwareText extends StatelessWidget {
+  const MathAwareText(this.text, {super.key, required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!containsDelimitedMath(text)) return Text(text, style: style);
+    final size = style.fontSize ?? 14;
+    return LatexText(
+      math: text,
+      textStyle: style,
+      inlineMathColor: style.color,
+      inlineMathHeight: size + 1,
+      displayMathHeight: size * 1.6,
+      minimumDisplayMathScale: .7,
+    );
   }
 }
 
@@ -189,6 +234,7 @@ class LatexSvgPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final svg = flattenNestedSvgViewports(this.svg);
     final viewBox = RegExp(
       r'''viewBox=["']\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)\s+([\d.]+)\s*["']''',
     ).firstMatch(svg);
@@ -254,6 +300,71 @@ class LatexSvgPicture extends StatelessWidget {
       },
     );
   }
+}
+
+/// Rewrites every nested `<svg x y width height viewBox>` viewport as an
+/// equivalent `<g>`: a translation, a clip to the viewport and the
+/// viewBox-to-viewport transform (default `xMidYMid meet`).
+///
+/// MathJax draws stretchy horizontal constructs (`\overline`,
+/// `\underline`, wide accents, extensible arrows) inside such nested
+/// viewports, and flutter_svg does not render nested `<svg>` elements, so
+/// those marks silently disappeared: Mastery 45 showed q₄ instead of q̄₄
+/// (v2.6 M12A-D01). Fraction bars are `<rect>`s and were never affected.
+String flattenNestedSvgViewports(String svg) {
+  final open = svg.indexOf('<svg');
+  if (open < 0) return svg;
+  final rootEnd = svg.indexOf('>', open);
+  if (rootEnd < 0 || !svg.contains('<svg', rootEnd)) return svg;
+  final nested = RegExp(r'<svg\b([^>]*)>((?:(?!<svg\b)[\s\S])*?)</svg>');
+  final clips = StringBuffer();
+  var counter = 0;
+  String attribute(String attributes, String name) =>
+      RegExp('(?:^|\\s)$name="([^"]*)"').firstMatch(attributes)?.group(1) ??
+      '';
+  double number(String attributes, String name) =>
+      double.tryParse(attribute(attributes, name)) ?? 0;
+
+  var head = svg.substring(0, rootEnd + 1);
+  var body = svg.substring(rootEnd + 1);
+  // Innermost first, so a viewport inside a viewport is handled too.
+  while (nested.hasMatch(body)) {
+    body = body.replaceFirstMapped(nested, (match) {
+      final attributes = match.group(1)!;
+      final x = number(attributes, 'x'), y = number(attributes, 'y');
+      final width = number(attributes, 'width');
+      final height = number(attributes, 'height');
+      final box = attribute(attributes, 'viewBox')
+          .trim()
+          .split(RegExp(r'[\s,]+'))
+          .map(double.tryParse)
+          .toList();
+      final id = 'qq-flat-viewport-${counter++}';
+      clips.write('<clipPath id="$id"><rect x="0" y="0" width="$width" '
+          'height="$height"></rect></clipPath>');
+      var inner = '<g>${match.group(2)}</g>';
+      if (box.length == 4 &&
+          box.every((v) => v != null) &&
+          box[2]! > 0 &&
+          box[3]! > 0) {
+        final scale = math.min(width / box[2]!, height / box[3]!);
+        final dx = (width - box[2]! * scale) / 2 - box[0]! * scale;
+        final dy = (height - box[3]! * scale) / 2 - box[1]! * scale;
+        inner = '<g transform="translate($dx,$dy) scale($scale)">'
+            '${match.group(2)}</g>';
+      }
+      return '<g transform="translate($x,$y)">'
+          '<g clip-path="url(#$id)">$inner</g></g>';
+    });
+  }
+  if (clips.isEmpty) return svg;
+  final defs = body.indexOf('<defs>');
+  if (defs >= 0) {
+    body = body.replaceRange(defs, defs + 6, '<defs>$clips');
+  } else {
+    head = '$head<defs>$clips</defs>';
+  }
+  return '$head$body';
 }
 
 // ── Internal helpers ──────────────────────────────────────────────────────────

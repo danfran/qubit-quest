@@ -32,6 +32,8 @@ class NativeMathText extends StatelessWidget {
 
   static String plainText(String math) {
     var value = _withoutDelimiters(math)
+        .replaceAll('{-}', '−')
+        .replaceAll('{+}', '+')
         .replaceAll(r'\rightarrow', '→')
         .replaceAll(r'\mapsto', '↦')
         .replaceAll(r'\oplus', '⊕')
