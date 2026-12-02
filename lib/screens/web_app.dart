@@ -339,6 +339,7 @@ class _QubitQuestWebShellState extends State<QubitQuestWebShell> {
             onOpenNotebook: _openNotebook,
             onOpenNotebookEntry: _openNotebook,
             onOpenMastery: _openMastery,
+            onOpenComposer: () => _select(WebDestination.composer),
             layout: _layout,
             isActive: _destination == WebDestination.journey,
             requestedLessonId: _journeyLessonRequest?.lessonId,

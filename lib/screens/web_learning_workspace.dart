@@ -21,6 +21,7 @@ import 'package:quantumquiz/models/journey_curriculum.dart';
 import 'package:quantumquiz/screens/web_journey_overview.dart';
 import 'package:quantumquiz/screens/journey_navigation.dart';
 import 'package:quantumquiz/widgets/latex_text.dart';
+import 'package:quantumquiz/widgets/journey_complete_acknowledgement.dart';
 import 'package:quantumquiz/widgets/web_learning_text.dart';
 import 'package:quantumquiz/widgets/web_activity_instruction_content.dart';
 import 'package:quantumquiz/widgets/quantum_circuit_painter.dart';
@@ -42,6 +43,7 @@ class WebJourneyWorkspace extends StatefulWidget {
     super.key,
     required this.progressController,
     required this.onOpenNotebook,
+    this.onOpenComposer,
     this.onOpenNotebookEntry,
     this.onOpenMastery,
     this.initialChapterIndex,
@@ -67,6 +69,7 @@ class WebJourneyWorkspace extends StatefulWidget {
   final VoidCallback onOpenNotebook;
   final ValueChanged<String>? onOpenNotebookEntry;
   final VoidCallback? onOpenMastery;
+  final VoidCallback? onOpenComposer;
 
   /// A chapter to select first (for example from a `#/journey/chapter-3`
   /// link). Selecting never unlocks anything; invalid values fall back to
@@ -200,12 +203,31 @@ class _WebJourneyWorkspaceState extends State<WebJourneyWorkspace> {
       state.completedLessonIds.contains(levelId);
 
   Future<void> _complete(int levelId) async {
+    final before = widget.progressController.state;
     if (!await saveProgressWithFeedback(
         context, () => widget.progressController.completeLesson(levelId))) {
       return;
     }
     if (!mounted) return;
     setState(() {});
+    // Same trigger as the native app (v2.6 M12D, M12C-N10): only the
+    // completion that finishes the Journey, never a review.
+    if (CampaignProgressPolicy.completionFinishesJourney(
+        before, widget.progressController.state)) {
+      final destination = await showJourneyCompleteAcknowledgement(context);
+      if (!mounted) return;
+      switch (destination) {
+        case JourneyCompleteDestination.mastery:
+          widget.onOpenMastery?.call();
+        case JourneyCompleteDestination.notebook:
+          widget.onOpenNotebook();
+        case JourneyCompleteDestination.composer:
+          widget.onOpenComposer?.call();
+        case JourneyCompleteDestination.journey:
+        case null:
+          _showMap();
+      }
+    }
   }
 
   void _nextLesson() {

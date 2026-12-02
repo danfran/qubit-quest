@@ -1274,28 +1274,12 @@ class _QuantumComposerState extends State<QuantumComposer>
     }
   }
 
-  // Helper to format a matrix for LaTeX display
-  String _formatMatrixForTeX(QuantumMatrix matrix) {
-    // if (matrix.matrixData.isEmpty) {
-    //   return r'\begin{pmatrix} \end{pmatrix}'; // Empty matrix
-    // }
-
-    String teX = r'\begin{pmatrix}';
-    for (int i = 0; i < matrix.rows.length; i++) {
-      for (int j = 0; j < matrix.cols.length; j++) {
-        Complex val = matrix.rows.elementAt(i).elementAt(j); // row(i)get(i, j);
-        String complexStr = formatComplex(val);
-
-        teX += complexStr;
-        if (j < matrix.cols.length - 1) {
-          teX += " & ";
-        }
-      }
-      teX += r' \\ '; // New row
-    }
-    teX += r'\end{pmatrix}';
-    return teX;
-  }
+  /// Formatted entries of [matrix], `[row][column]` (v2.6 M12D: the
+  /// operator matrix dialog lays them out natively, M12C-N02).
+  List<List<String>> _formatMatrixEntries(QuantumMatrix matrix) => [
+        for (final row in matrix.rows)
+          [for (final Complex value in row) formatComplex(value)],
+      ];
 
   void _showOperatorMatrixDialog() {
     if (_circuit.hasMeasurements) {
@@ -1304,14 +1288,12 @@ class _QuantumComposerState extends State<QuantumComposer>
               Text('Measurements cannot be represented by a unitary matrix.')));
       return;
     }
-    final String teXMatrix =
-        _formatMatrixForTeX(_circuit.getOverallCircuitMatrix());
+    final entries = _formatMatrixEntries(_circuit.getOverallCircuitMatrix());
 
     showDialog(
       context: context,
       builder: (BuildContext context) {
-        return OperatorMatrixDialog(
-            numQubits: _numQubits, teXMatrix: teXMatrix);
+        return OperatorMatrixDialog(numQubits: _numQubits, entries: entries);
       },
     );
   }
@@ -1712,6 +1694,7 @@ class _QuantumComposerState extends State<QuantumComposer>
             // Tablets (v2.6 M12B, M12A-D07): panels take the rows they
             // need instead of stretching two rows to full height.
             fitContent: circuitScale != 1.0,
+            maxActionHeight: availableHeight * .5,
           ),
         ),
       ],
@@ -1738,6 +1721,7 @@ class _QuantumComposerState extends State<QuantumComposer>
     required double gap,
     required bool short,
     bool fitContent = false,
+    double maxActionHeight = 0,
   }) {
     final bool hasTargetState = targetStateVector != null;
     final String? targetExpression = _targetStateDisplayExpression();
@@ -1785,10 +1769,27 @@ class _QuantumComposerState extends State<QuantumComposer>
         ],
         if (actionHeight > 0) ...[
           SizedBox(height: gap),
-          SizedBox(
-            height: actionHeight,
-            child: _buildCheckActionArea(compact: short),
-          ),
+          if (_checkFeedbackTitle == null)
+            SizedBox(
+              height: actionHeight,
+              child: _buildCheckActionArea(compact: short),
+            )
+          else
+            // Check feedback takes the height its full text needs (v2.6
+            // M12D, M12C-N01). The state panels give way; only an extreme
+            // case (very large text on a short screen) scrolls here.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.max(actionHeight, maxActionHeight),
+              ),
+              child: SingleChildScrollView(
+                key: const ValueKey('composer-check-action-scroll'),
+                child: _buildCheckActionArea(
+                  compact: short,
+                  scrollable: true,
+                ),
+              ),
+            ),
         ],
       ],
     );
@@ -2222,20 +2223,31 @@ class _QuantumComposerState extends State<QuantumComposer>
                       const SizedBox(width: 5),
                       Expanded(
                         child: ConstrainedBox(
-                          constraints:
-                              BoxConstraints(maxHeight: compact ? 58 : 72),
+                          // Grows with the system text scale, like the
+                          // goal prose itself (v2.6 M12D, M12C-N05).
+                          constraints: BoxConstraints(
+                              maxHeight: MediaQuery.textScalerOf(context)
+                                  .scale(compact ? 58 : 72)),
                           child: SingleChildScrollView(
                             child: LatexText(
                               math: _taskDescription,
                               textStyle: TextStyle(
                                 color: Colors.white,
-                                fontSize: compact ? 12.5 : 14,
+                                // Prose follows the system text scale like
+                                // the formulas (v2.6 M12D, M12C-N05).
+                                fontSize: MediaQuery.textScalerOf(context)
+                                    .scale(compact ? 12.5 : 14),
                                 fontWeight: FontWeight.w700,
                                 height: 1.18,
                               ),
                               inlineMathColor: qqGreen,
+                              // Em-sized formulas: Lesson 69's 1/√8 keeps
+                              // legible digits instead of being squeezed
+                              // into one line height (M12C-N05).
+                              mathFontSize: compact ? 12.5 : 14,
                               inlineMathHeight: compact ? 12.5 : 14,
                               displayMathHeight: compact ? 18 : 20,
+                              keepKetsTogether: true,
                             ),
                           ),
                         ),
@@ -2571,7 +2583,10 @@ class _QuantumComposerState extends State<QuantumComposer>
     );
   }
 
-  Widget _buildCheckActionArea({required bool compact}) {
+  Widget _buildCheckActionArea({
+    required bool compact,
+    bool scrollable = false,
+  }) {
     if (runningAsQuantumComposer()) {
       return const SizedBox.shrink();
     }
@@ -2590,9 +2605,12 @@ class _QuantumComposerState extends State<QuantumComposer>
         ],
         if (_adaptiveInsight != null && !_adaptiveInsightDismissed) ...[
           SizedBox(height: compact ? 6 : 8),
-          Flexible(
-            child: _buildAdaptiveLearningCard(compact: compact),
-          ),
+          if (scrollable)
+            _buildAdaptiveLearningCard(compact: compact)
+          else
+            Flexible(
+              child: _buildAdaptiveLearningCard(compact: compact),
+            ),
         ],
       ],
     );
@@ -2633,6 +2651,7 @@ class _QuantumComposerState extends State<QuantumComposer>
         border: Border.fromBorderSide(QubitQuestBorders.soft),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AnimatedScale(
             duration: const Duration(milliseconds: 220),
@@ -2641,15 +2660,22 @@ class _QuantumComposerState extends State<QuantumComposer>
             child: Icon(icon, color: accent, size: compact ? 16 : 18),
           ),
           const SizedBox(width: 8),
+          // The whole explanation wraps (v2.6 M12D, M12C-N01): it is the
+          // learner's only account of why a Check failed, so it is never
+          // cut to a line budget. The banner is content-sized; portrait
+          // pages scroll and the landscape action column fits it.
           Expanded(
-            child: Text(
-              '${_checkFeedbackTitle!}: ${_checkFeedbackMessage!}',
-              style: QubitQuestTypography.supporting.copyWith(
-                color: QubitQuestColors.textBody,
-                fontSize: compact ? 11 : 12,
+            child: Semantics(
+              key: const ValueKey('composer-check-feedback'),
+              liveRegion: true,
+              child: Text(
+                '${_checkFeedbackTitle!}: ${_checkFeedbackMessage!}',
+                style: QubitQuestTypography.supporting.copyWith(
+                  color: QubitQuestColors.textBody,
+                  fontSize: compact ? 11 : 12,
+                ),
+                softWrap: true,
               ),
-              maxLines: compact ? 1 : 2,
-              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],

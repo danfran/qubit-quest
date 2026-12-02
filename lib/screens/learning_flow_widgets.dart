@@ -37,7 +37,9 @@ class ChapterIntroScreen extends StatelessWidget {
         actions: [
           QubitQuestDialogButton.primary(
             label: buttonLabel,
-            onPressed: () => Navigator.of(context).pop(),
+            // true: begin the chapter; system Back pops null and returns to
+            // where the learner came from (v2.6 M12D, M12C-N08).
+            onPressed: () => Navigator.of(context).pop(true),
           ),
         ],
       ),

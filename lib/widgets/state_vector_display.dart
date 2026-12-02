@@ -543,31 +543,110 @@ class _StateExpressionLineState extends State<_StateExpressionLine> {
     super.dispose();
   }
 
+  /// Whether the expression is wider than its line, and whether more of it
+  /// lies to the right of the visible part (v2.6 M12D, M12C-N04).
+  bool _overflows = false;
+  bool _moreToRight = false;
+  final GlobalKey _lineKey = GlobalKey();
+
+  bool _trackOverflow(ScrollMetrics metrics) {
+    if (metrics.axis != Axis.horizontal) return false;
+    final overflows = metrics.maxScrollExtent > 0.5;
+    final moreToRight = metrics.extentAfter > 0.5;
+    if (overflows != _overflows || moreToRight != _moreToRight) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _overflows = overflows;
+          _moreToRight = moreToRight;
+        });
+      });
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
+    final Widget line = SingleChildScrollView(
       key: const ValueKey('state-expression-horizontal-scroll'),
       controller: _horizontalScrollController,
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.hardEdge,
-      child: widget.currentTerms == null
-          ? LatexText(
-              math:
-                  '\$${quantumStateNotationToLatex(widget.authoredExpression!)}\$',
-              textStyle: _baseStyle,
-              inlineMathColor: Colors.white,
-              // Size glyphs in MathJax em units, not the total formula height:
-              // fractions and superscripts need additional vertical space.
-              mathFontSize: widget.dense ? 14 : 16,
-            )
-          : RichText(
-              key: const ValueKey('current-state-rich-text'),
-              softWrap: false,
-              text: TextSpan(
-                style: _baseStyle,
-                children: _currentStateSpans(widget.currentTerms!),
+      child: Padding(
+        // Room for the scrollbar under the text, only when it is shown.
+        padding: EdgeInsets.only(bottom: _overflows ? 8 : 0),
+        child: widget.currentTerms == null
+            ? LatexText(
+                math:
+                    '\$${quantumStateNotationToLatex(widget.authoredExpression!)}\$',
+                textStyle: _baseStyle,
+                inlineMathColor: Colors.white,
+                // Size glyphs in MathJax em units, not the total formula
+                // height: fractions and superscripts need additional
+                // vertical space.
+                mathFontSize: widget.dense ? 14 : 16,
+              )
+            : RichText(
+                key: const ValueKey('current-state-rich-text'),
+                softWrap: false,
+                text: TextSpan(
+                  style: _baseStyle,
+                  children: _currentStateSpans(widget.currentTerms!),
+                ),
+              ),
+      ),
+    );
+    // A dense expression scrolls sideways. When it does not fit, a visible
+    // scrollbar, a fade and a chevron at the cut edge say that more terms
+    // follow; short expressions show none of them (v2.6 M12D, M12C-N04).
+    // The line keeps its element (GlobalKey) when the cue is added, so its
+    // scroll position is never reset by the cue itself.
+    final Widget content = Stack(
+      children: [
+        ShaderMask(
+          key: const ValueKey('state-expression-mask'),
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => LinearGradient(
+            colors: [
+              Colors.white,
+              Colors.white,
+              _moreToRight ? Colors.transparent : Colors.white,
+            ],
+            stops: const [0, .86, 1],
+          ).createShader(bounds),
+          child: KeyedSubtree(key: _lineKey, child: line),
+        ),
+        if (_moreToRight)
+          const Positioned(
+            key: ValueKey('state-expression-overflow-fade'),
+            right: 0,
+            top: 0,
+            bottom: 8,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: Center(
+                  child: Icon(Icons.chevron_right,
+                      size: 16, color: Colors.white70),
+                ),
               ),
             ),
+          ),
+      ],
+    );
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _trackOverflow(n.metrics),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => _trackOverflow(n.metrics),
+        child: _overflows
+            ? Scrollbar(
+                key: const ValueKey('state-expression-scrollbar'),
+                controller: _horizontalScrollController,
+                thumbVisibility: true,
+                thickness: 3,
+                child: content,
+              )
+            : content,
+      ),
     );
   }
 

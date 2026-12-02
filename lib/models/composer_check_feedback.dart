@@ -27,12 +27,14 @@ String composerCheckFailureMessage(
         ? 'Not quite yet. Your state differs from the target only by a '
             'global phase (an overall factor such as −1). This activity '
             'checks the exact amplitudes, so keep investigating.'
+        // Platform-neutral wording (v2.6 M12D, M12C-N03): "Results" is a
+        // web-only section; every host shows a current and a target state.
         : 'Not quite yet. Your final state does not match the target. '
-            'Compare the current and target states in Results, then keep '
+            'Compare your current state with the target state, then keep '
             'editing.',
     ValidationMode.physicalState => 'Not quite yet. Your final state is '
         'not the target state, even allowing for a global phase. Compare '
-        'the amplitudes and their relative phases in Results.',
+        'the amplitudes and their relative phases with the target state.',
     // M12A-D10: say why a matching displayed state is not enough.
     ValidationMode.unitary => result.stateMatches
         ? 'Not quite yet. The displayed input produces the correct result, '

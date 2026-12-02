@@ -35,6 +35,11 @@ class LatexText extends StatelessWidget {
   /// rather than silently becoming footnote-sized.
   final double minimumDisplayMathScale;
 
+  /// Keeps plain-text kets such as `|q1 q0⟩` on one line (v2.6 M12D,
+  /// M12C-N07). Only prose segments change; spoken semantics use the
+  /// original text.
+  final bool keepKetsTogether;
+
   const LatexText({
     super.key,
     required this.math,
@@ -44,6 +49,7 @@ class LatexText extends StatelessWidget {
     this.inlineMathHeight = 16.0,
     this.displayMathHeight = 24.0,
     this.minimumDisplayMathScale = 0,
+    this.keepKetsTogether = false,
   });
 
   // ── Regex with correct alternation ────────────────────────────────────────
@@ -114,7 +120,11 @@ class LatexText extends StatelessWidget {
 
     for (final seg in segments) {
       if (seg.isText) {
-        currentSpans.add(TextSpan(text: seg.content, style: effectiveStyle));
+        currentSpans.add(TextSpan(
+            text: keepKetsTogether
+                ? keepPlainKetsTogether(seg.content)
+                : seg.content,
+            style: effectiveStyle));
       } else if (seg.isDisplay) {
         flushSpans();
         rows.add(Padding(
@@ -184,6 +194,15 @@ class LatexText extends StatelessWidget {
       (m) => '${m[1]}{${m[2]}}');
 }
 
+/// A plain-text ket never breaks across lines (v2.6 M12D, M12C-N07): a word
+/// joiner follows the opening bar and spaces inside the label do not break,
+/// so "|q1 q0⟩" cannot become "|" / "q1 q0⟩". Prose around it still wraps
+/// normally. Same rule as the Notebook prose fix (M12B, M12A-D12).
+String keepPlainKetsTogether(String text) => text.replaceAllMapped(
+      RegExp(r'\|([^|⟩\n]{1,24})⟩'),
+      (m) => '|\u2060${m[1]!.replaceAll(' ', '\u00A0')}⟩',
+    );
+
 /// Authored prose that may contain delimited math (v2.6 M12B, M12A-D04).
 ///
 /// Plain prose stays an ordinary [Text]; a string with `\( … \)`,
@@ -197,15 +216,29 @@ class MathAwareText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!containsDelimitedMath(text)) return Text(text, style: style);
+    if (!containsDelimitedMath(text)) {
+      return Text(keepPlainKetsTogether(text),
+          style: style, semanticsLabel: text);
+    }
     final size = style.fontSize ?? 14;
     return LatexText(
       math: text,
-      textStyle: style,
+      // LatexText's prose RichText does not apply the system text scale;
+      // the formulas do. Scale the prose here so both grow together
+      // (v2.6 M12D, M12C-N05).
+      textStyle: style.copyWith(
+        fontSize: MediaQuery.textScalerOf(context).scale(size),
+      ),
       inlineMathColor: style.color,
+      // Formulas are sized in MathJax em units at the prose size, so a
+      // fraction keeps legible digits and every formula shares one glyph
+      // size, instead of each being squeezed to one line height
+      // (v2.6 M12D, M12C-N05/N06). A ket is 1 em tall: unchanged.
+      mathFontSize: size,
       inlineMathHeight: size + 1,
       displayMathHeight: size * 1.6,
       minimumDisplayMathScale: .7,
+      keepKetsTogether: true,
     );
   }
 }

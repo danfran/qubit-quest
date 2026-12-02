@@ -23,6 +23,7 @@ import 'package:quantumquiz/screens/learning_flow_widgets.dart';
 import 'package:quantumquiz/screens/webview_page.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:quantumquiz/widgets/journey_complete_acknowledgement.dart';
 import 'package:quantumquiz/widgets/qubit_quest_dialog.dart';
 import 'package:quantumquiz/widgets/responsive_dashboard_grid.dart';
 import 'package:quantumquiz/theme/qubit_quest_visuals.dart';
@@ -151,6 +152,10 @@ class _HomePageState extends State<HomePage> {
   _HomeLoadState _loadState = _HomeLoadState.loading;
   bool _progressLoadPending = false;
   bool _showMasteryCompleteDialogAfterReturn = false;
+
+  /// Set by the completion that finishes the Journey; shown once, after
+  /// that lesson's Discovery card (v2.6 M12D, M12C-N10).
+  bool _showJourneyCompleteAfterReturn = false;
 
   PackageInfo? _packageInfo;
   List<MapEntry<String, String>>? _aboutData; // Data for the about dialog
@@ -292,9 +297,14 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
+    final journeyBefore = _progressController.state;
     if (!await saveProgressWithFeedback(
         context, () => _progressController.completeLesson(completedLevel))) {
       return;
+    }
+    if (CampaignProgressPolicy.completionFinishesJourney(
+        journeyBefore, _progressController.state)) {
+      _showJourneyCompleteAfterReturn = true;
     }
     if (mounted) {
       final progressState = _progressController.state;
@@ -1785,6 +1795,27 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _showJourneyComplete() async {
+    _showJourneyCompleteAfterReturn = false;
+    if (!mounted) return;
+    final destination = await showJourneyCompleteAcknowledgement(context);
+    if (!mounted) return;
+    switch (destination) {
+      case JourneyCompleteDestination.mastery:
+        _openMasteryChallenges();
+      case JourneyCompleteDestination.notebook:
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (context) => const DiscoveriesScreen()),
+        );
+      case JourneyCompleteDestination.composer:
+        _openSandbox();
+      case JourneyCompleteDestination.journey:
+      case null:
+        // Already on the completed Journey.
+        break;
+    }
+  }
+
   Future<void> _showMasteryCompleteDialog() async {
     if (!mounted) return;
     _showMasteryCompleteDialogAfterReturn = false;
@@ -1881,6 +1912,27 @@ class _HomePageState extends State<HomePage> {
     return false;
   }
 
+  /// Shows a chapter intro until the learner begins the chapter from it.
+  /// False when they leave with system Back instead (v2.6 M12D,
+  /// M12C-N08): Back returns to where they came from, nothing advances,
+  /// and the intro is offered again next time.
+  Future<bool> _presentChapterIntro(
+    String seenKey,
+    ChapterIntroScreen intro,
+  ) async {
+    if (await widget.tutorialFlagsStore.hasSeen(seenKey)) return true;
+    if (!mounted) return false;
+    final begun = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (context) => intro,
+      ),
+    );
+    if (begun != true || !mounted) return false;
+    await widget.tutorialFlagsStore.markSeen(seenKey);
+    return mounted;
+  }
+
   /// Chapter intro (once) and the lesson's mystery card. False when the
   /// learner leaves with Back instead of starting the experiment.
   Future<bool> _showLearningIntroIfNeeded(QQLevel level) async {
@@ -1888,205 +1940,169 @@ class _HomePageState extends State<HomePage> {
 
     if (_isChapter1InformationLevel(level)) {
       const seenKey = 'chapter_intro_seen_chapter_1_information_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 1 - Information',
-              text:
-                  'Begin with the first mystery: what is a qubit? Investigate how quantum circuits store, change, and restore information.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 1 - Information',
+          text:
+              'Begin with the first mystery: what is a qubit? Investigate how quantum circuits store, change, and restore information.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter2HiddenChangeLevel(level)) {
       const seenKey =
           'chapter_intro_seen_chapter_2_hidden_change_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 2 - Hidden Change',
-              text:
-                  'Not every quantum change shows up in measurement right away. In this chapter, investigate changes that feel invisible until a later operation reveals them.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 2 - Hidden Change',
+          text:
+              'Not every quantum change shows up in measurement right away. In this chapter, investigate changes that feel invisible until a later operation reveals them.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter3SuperpositionLevel(level)) {
       const seenKey =
           'chapter_intro_seen_chapter_3_superposition_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 3 - Superposition',
-              text:
-                  'A qubit does not have to be only 0 or only 1. In this chapter, investigate states that hold multiple possibilities at once.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 3 - Superposition',
+          text:
+              'A qubit does not have to be only 0 or only 1. In this chapter, investigate states that hold multiple possibilities at once.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter4InterferenceLevel(level)) {
       const seenKey =
           'chapter_intro_seen_chapter_4_interference_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 4 - Interference',
-              text:
-                  'Some quantum changes hide in phase until a circuit makes them interfere. In this chapter, experiment with how amplitudes can reinforce or cancel each other.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 4 - Interference',
+          text:
+              'Some quantum changes hide in phase until a circuit makes them interfere. In this chapter, experiment with how amplitudes can reinforce or cancel each other.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter5EntanglementLevel(level)) {
       const seenKey =
           'chapter_intro_seen_chapter_5_entanglement_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 5 - Entanglement',
-              text:
-                  'Two qubits are not always just two independent qubits. In this chapter, investigate when a pair becomes one shared quantum system.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 5 - Entanglement',
+          text:
+              'Two qubits are not always just two independent qubits. In this chapter, investigate when a pair becomes one shared quantum system.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter6InformationFlowLevel(level)) {
       const seenKey =
           'chapter_intro_seen_chapter_6_information_flow_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 6 - Information Flow',
-              text:
-                  'Qubits do not always act alone. In this chapter, investigate how controlled interactions move and route information through a quantum system.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 6 - Information Flow',
+          text:
+              'Qubits do not always act alone. In this chapter, investigate how controlled interactions move and route information through a quantum system.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter7GhzStatesLevel(level)) {
       const seenKey = 'chapter_intro_seen_chapter_7_ghz_states_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 7 - GHZ States',
-              text:
-                  'Entanglement is not limited to a pair. In this chapter, widen your view from connected qubits to a shared three-qubit quantum system.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 7 - GHZ States',
+          text:
+              'Entanglement is not limited to a pair. In this chapter, widen your view from connected qubits to a shared three-qubit quantum system.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter8PhaseKickbackLevel(level)) {
       const seenKey =
           'chapter_intro_seen_chapter_8_phase_kickback_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 8 - Phase Kickback',
-              text:
-                  'Information does not always travel as a visible bit flip. In this chapter, look for how controlled operations can write information into phase, then reveal it through interference.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 8 - Phase Kickback',
+          text:
+              'Information does not always travel as a visible bit flip. In this chapter, look for how controlled operations can write information into phase, then reveal it through interference.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter9OracleThinkingLevel(level)) {
       const seenKey =
           'chapter_intro_seen_chapter_9_oracle_thinking_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 9 - Oracle Thinking',
-              text:
-                  'A quantum oracle is a black-box function. In this chapter, treat a circuit as a hidden rule that classifies inputs as valid or invalid without directly revealing the answer.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 9 - Oracle Thinking',
+          text:
+              'A quantum oracle is a black-box function. In this chapter, treat a circuit as a hidden rule that classifies inputs as valid or invalid without directly revealing the answer.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter10AmplitudeAmplificationLevel(level)) {
       const seenKey =
           'chapter_intro_seen_chapter_10_amplitude_amplification_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 10 - Amplitude Amplification',
-              text:
-                  'The oracle gives structured access to a hidden rule. In this chapter, learn how a later algorithm can make a valid classification more likely to appear.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 10 - Amplitude Amplification',
+          text:
+              'The oracle gives structured access to a hidden rule. In this chapter, learn how a later algorithm can make a valid classification more likely to appear.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter11GroverLoopIntuitionLevel(level)) {
       const seenKey =
           'chapter_intro_seen_chapter_11_grover_loop_intuition_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 11 - Grover Loop Intuition',
-              text:
-                  'Grover is an iterative computational pattern. In this chapter, repeat the oracle and amplification abstractions in your reasoning to see how success probability grows.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 11 - Grover Loop Intuition',
+          text:
+              'Grover is an iterative computational pattern. In this chapter, repeat the oracle and amplification abstractions in your reasoning to see how success probability grows.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     } else if (_isChapter12QuantumAlgorithmStructureLevel(level)) {
       const seenKey =
           'chapter_intro_seen_chapter_12_quantum_algorithm_structure_vertical_slice';
-      if (await widget.tutorialFlagsStore.markSeenIfNeeded(seenKey)) {
-        if (!mounted) return false;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (context) => const ChapterIntroScreen(
-              title: 'Chapter 12 - Quantum Algorithm Structure',
-              text:
-                  'This chapter is a meta-level synthesis. Unify oracle, amplification, and iteration into one abstract algorithm model: define, bias, iterate.',
-              buttonLabel: 'Begin Discovery',
-            ),
-          ),
-        );
+      if (!await _presentChapterIntro(
+        seenKey,
+        const ChapterIntroScreen(
+          title: 'Chapter 12 - Quantum Algorithm Structure',
+          text:
+              'This chapter is a meta-level synthesis. Unify oracle, amplification, and iteration into one abstract algorithm model: define, bias, iterate.',
+          buttonLabel: 'Begin Discovery',
+        ),
+      )) {
+        return false;
       }
     }
 
@@ -2223,6 +2239,13 @@ class _HomePageState extends State<HomePage> {
         if (!context.mounted) break;
         if (_showMasteryCompleteDialogAfterReturn) {
           await _showMasteryCompleteDialog();
+          continueLevelChain = false;
+          break;
+        }
+        // The Journey acknowledgement replaces this lesson's chapter card:
+        // one completion moment, then the chain ends.
+        if (_showJourneyCompleteAfterReturn) {
+          await _showJourneyComplete();
           continueLevelChain = false;
           break;
         }

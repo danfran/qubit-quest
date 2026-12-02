@@ -12,6 +12,7 @@ class QubitQuestDialog extends StatelessWidget {
     this.maxWidth = 520,
     this.titleAlign = TextAlign.left,
     this.titleStyle,
+    this.scrollableBody = true,
   });
 
   // Compatibility aliases. QubitQuestColors is the canonical authority.
@@ -31,6 +32,11 @@ class QubitQuestDialog extends StatelessWidget {
   final double maxWidth;
   final TextAlign titleAlign;
   final TextStyle? titleStyle;
+
+  /// False when [child] manages its own scrolling and should be given the
+  /// height left by the title and actions (v2.6 M12D: the operator matrix,
+  /// whose box must never need a second, outer scroll).
+  final bool scrollableBody;
 
   @override
   Widget build(BuildContext context) {
@@ -86,9 +92,9 @@ class QubitQuestDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   Flexible(
-                    child: SingleChildScrollView(
-                      child: child,
-                    ),
+                    child: scrollableBody
+                        ? SingleChildScrollView(child: child)
+                        : child,
                   ),
                   const SizedBox(height: 14),
                   Wrap(

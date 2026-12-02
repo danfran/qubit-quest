@@ -8,6 +8,11 @@ class TutorialFlagsStore {
 
   final AppStorage storage;
 
+  Future<bool> hasSeen(String key) async =>
+      await storage.readBool(key) == true;
+
+  Future<void> markSeen(String key) => storage.writeBool(key, true);
+
   Future<bool> markSeenIfNeeded(String key) async {
     if (await storage.readBool(key) == true) return false;
     await storage.writeBool(key, true);

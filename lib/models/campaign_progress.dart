@@ -336,6 +336,24 @@ class CampaignProgressPolicy {
     return ProgressionRules.masteryChallengesUnlocked(state.maxUnlockedLevel);
   }
 
+  /// Every guided Journey lesson is completed (v2.6 M12D, M12C-N10).
+  static bool isJourneyComplete(CampaignProgressState state) {
+    for (var id = 1; id <= ProgressionRules.guidedDiscoveryLevelCount; id++) {
+      if (!state.completedLessonIds.contains(id)) return false;
+    }
+    return true;
+  }
+
+  /// True only for the completion that finishes the Journey: the state
+  /// before it was not complete and the state after it is. Reviewing a
+  /// completed lesson, or launching with already-complete progress, never
+  /// qualifies.
+  static bool completionFinishesJourney(
+    CampaignProgressState before,
+    CampaignProgressState after,
+  ) =>
+      !isJourneyComplete(before) && isJourneyComplete(after);
+
   static ContinueJourneyDestination continueJourneyDestination(
     CampaignProgressState state,
   ) {
