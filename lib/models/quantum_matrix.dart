@@ -1,5 +1,6 @@
 import 'package:advance_math/advance_math.dart';
 
+import 'package:quantumquiz/models/selected_gate_type.dart';
 import 'package:quantumquiz/utils/math_utils.dart'; // Import math for sqrt
 
 // A wrapper for matrix_utils.Matrix to add quantum-specific operations
@@ -115,6 +116,39 @@ class QuantumMatrix {
       [complexTopLeft, Complex.zero()],
       [Complex.zero(), complexBottomRight],
     ]);
+  }
+
+  /// v2.7 M1: the one gate-type → 2×2 operator mapping. For a controlled
+  /// type this is the operator applied to the target when every control is 1
+  /// (CX/CCX/MCX → X, CY → Y, CZ → Z). Rotations need a finite [angle].
+  /// Returns null for non-unitary or editor-only types (none, measurement,
+  /// drag and delete markers). The circuit's matrix builder, the executor's
+  /// kernel and the Bloch Explorer all use this mapping.
+  static QuantumMatrix? targetOperatorFor(SelectedGateType type,
+      {double? angle}) {
+    QuantumMatrix rotation(QuantumMatrix Function(double) build) {
+      if (angle == null || !angle.isFinite) {
+        throw ArgumentError.value(angle, 'angle', 'A rotation needs an angle');
+      }
+      return build(angle);
+    }
+
+    return switch (type) {
+      SelectedGateType.hadamard => QuantumMatrix.hadamard(),
+      SelectedGateType.s => QuantumMatrix.phaseS(),
+      SelectedGateType.t => QuantumMatrix.t(),
+      SelectedGateType.x ||
+      SelectedGateType.cnot ||
+      SelectedGateType.ccnot ||
+      SelectedGateType.mcx =>
+        QuantumMatrix.pauliX(),
+      SelectedGateType.y || SelectedGateType.cy => QuantumMatrix.pauliY(),
+      SelectedGateType.z || SelectedGateType.cz => QuantumMatrix.pauliZ(),
+      SelectedGateType.rx => rotation(QuantumMatrix.rx),
+      SelectedGateType.ry => rotation(QuantumMatrix.ry),
+      SelectedGateType.rz => rotation(QuantumMatrix.rz),
+      _ => null,
+    };
   }
 
   factory QuantumMatrix.cz({

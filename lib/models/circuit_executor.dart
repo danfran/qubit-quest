@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'package:advance_math/advance_math.dart';
+import 'circuit_execution_trace.dart';
 import 'circuit_program.dart';
 import 'quantum_matrix.dart';
-import 'selected_gate_type.dart';
 
 class CircuitExecutionException implements Exception {
   const CircuitExecutionException(this.message);
@@ -68,25 +68,100 @@ class CircuitExecutor {
           _normalize(state);
         case MeasureZOperation():
           final mass = _outcomeMasses(state, op.qubit);
-          final total = mass[0] + mass[1];
-          final int outcome;
-          if (mass[0] == 0) {
-            outcome = 1;
-          } else if (mass[1] == 0) {
-            outcome = 0;
-          } else {
-            final u = _draw();
-            if (!u.isFinite || u < 0 || u >= 1) {
-              throw const CircuitExecutionException(
-                  'Random draw must be in [0,1)');
-            }
-            outcome = u < mass[0] / total ? 0 : 1;
-          }
+          final outcome = _sampleOutcome(mass);
           _project(state, op.qubit, outcome, mass[outcome]);
           classical = classical.write(op.classicalBit, outcome);
       }
     }
     return CircuitShotResult(state, classical);
+  }
+
+  /// Draws an outcome from Born masses. Consumes a random draw only when
+  /// both outcomes are possible (shared by [runShot] and [trace]).
+  int _sampleOutcome(List<double> mass) {
+    if (mass[0] == 0) return 1;
+    if (mass[1] == 0) return 0;
+    final u = _draw();
+    if (!u.isFinite || u < 0 || u >= 1) {
+      throw const CircuitExecutionException('Random draw must be in [0,1)');
+    }
+    return u < mass[0] / (mass[0] + mass[1]) ? 0 : 1;
+  }
+
+  /// v2.7 M1: the state before and after every operation of [program], using
+  /// exactly the gate kernel, projection and normalisation of [runShot]
+  /// (see `CircuitExecutionTrace`).
+  ///
+  /// A unitary program gives its one deterministic trace. A measured program
+  /// gives one trajectory: each measurement draws its outcome like [runShot]
+  /// (same random draws, so a seeded executor reproduces a shot), unless
+  /// [forcedOutcomes] supplies one value (0 or 1) per measurement, in
+  /// execution order, to follow a chosen branch. Forcing an outcome of zero
+  /// probability is an error. The final snapshot's state and classical
+  /// register equal what [runShot] returns for the same outcomes.
+  CircuitExecutionTrace trace(CircuitProgram program,
+      {List<int>? forcedOutcomes}) {
+    _budget(program, 1);
+    final measurementCount =
+        program.operations.whereType<MeasureZOperation>().length;
+    if (forcedOutcomes != null &&
+        (forcedOutcomes.length != measurementCount ||
+            forcedOutcomes.any((b) => b != 0 && b != 1))) {
+      throw const CircuitExecutionException(
+          'Forced outcomes must give 0 or 1 for every measurement');
+    }
+    final state = program.initialState.toList();
+    CircuitProgram(
+        qubitCount: program.qubitCount,
+        classicalBitCount: program.classicalBitCount,
+        initialState: state,
+        operations: program.operations);
+    _normalize(state);
+    var classical = ClassicalState(program.classicalBitCount);
+    var trajectory = 1.0;
+    var measured = 0;
+    final snapshots = [
+      ExecutionSnapshot(
+          index: 0,
+          amplitudes: state,
+          classicalState: classical,
+          trajectoryProbability: 1)
+    ];
+    for (var i = 0; i < program.operations.length; i++) {
+      final op = program.operations[i];
+      RecordedMeasurement? record;
+      switch (op) {
+        case UnitaryOperation():
+          _apply(state, op);
+          _normalize(state);
+        case MeasureZOperation():
+          final mass = _outcomeMasses(state, op.qubit);
+          final total = mass[0] + mass[1];
+          final forced = forcedOutcomes?[measured];
+          measured++;
+          final outcome = forced ?? _sampleOutcome(mass);
+          if (mass[outcome] == 0) {
+            throw const CircuitExecutionException(
+                'Forced outcome has zero probability');
+          }
+          final probability = mass[outcome] / total;
+          record = RecordedMeasurement(
+              outcome: outcome,
+              probability: mass[1 - outcome] == 0 ? 1 : probability,
+              wasForced: forced != null);
+          trajectory *= record.probability;
+          _project(state, op.qubit, outcome, mass[outcome]);
+          classical = classical.write(op.classicalBit, outcome);
+      }
+      snapshots.add(ExecutionSnapshot(
+          index: i + 1,
+          operation: op,
+          measurement: record,
+          amplitudes: state,
+          classicalState: classical,
+          trajectoryProbability: trajectory));
+    }
+    return CircuitExecutionTrace.recorded(program, snapshots);
   }
 
   /// Largest number of measurement branches [exactDistribution] follows.
@@ -203,23 +278,16 @@ class CircuitExecutor {
   void _apply(List<Complex> state, UnitaryOperation op) {
     // Reuse existing 2x2 gate mathematics. Apply to amplitude pairs where every
     // control is set, equivalent to the existing controlled operator projectors.
-    final matrix = switch (op.gate.type) {
-      SelectedGateType.hadamard => QuantumMatrix.hadamard(),
-      SelectedGateType.s => QuantumMatrix.phaseS(),
-      SelectedGateType.t => QuantumMatrix.t(),
-      SelectedGateType.x ||
-      SelectedGateType.cnot ||
-      SelectedGateType.ccnot ||
-      SelectedGateType.mcx =>
-        QuantumMatrix.pauliX(),
-      SelectedGateType.y || SelectedGateType.cy => QuantumMatrix.pauliY(),
-      SelectedGateType.z || SelectedGateType.cz => QuantumMatrix.pauliZ(),
-      SelectedGateType.rx => QuantumMatrix.rx(op.gate.angle!),
-      SelectedGateType.ry => QuantumMatrix.ry(op.gate.angle!),
-      SelectedGateType.rz => QuantumMatrix.rz(op.gate.angle!),
-      _ =>
-        throw const CircuitExecutionException('Unsupported unitary operation'),
-    };
+    final QuantumMatrix? matrix;
+    try {
+      matrix = QuantumMatrix.targetOperatorFor(op.gate.type,
+          angle: op.gate.angle);
+    } on ArgumentError {
+      throw const CircuitExecutionException('Rotation without an angle');
+    }
+    if (matrix == null) {
+      throw const CircuitExecutionException('Unsupported unitary operation');
+    }
     final m = matrix.toComplexList();
     final target = 1 << op.target;
     final controls = op.controls.fold<int>(0, (mask, c) => mask | 1 << c);
