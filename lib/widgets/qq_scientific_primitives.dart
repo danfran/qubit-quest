@@ -84,6 +84,10 @@ class QqToggleChip extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
+      // Excluding the InkWell's semantics also drops its tap action; give it
+      // back so assistive technology can operate the control (v2.6 M12F,
+      // M12E-F01 audit).
+      onTap: () => onChanged(!value),
       child: InkWell(
         onTap: () => onChanged(!value),
         borderRadius: BorderRadius.circular(8),

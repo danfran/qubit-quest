@@ -118,17 +118,23 @@ class QubitQuestDialogButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.autofocus = false,
   }) : primary = false;
 
   const QubitQuestDialogButton.primary({
     super.key,
     required this.label,
     required this.onPressed,
+    this.autofocus = false,
   }) : primary = true;
 
   final String label;
   final VoidCallback? onPressed;
   final bool primary;
+
+  /// Initial keyboard focus for a dialog's safe default action
+  /// (v2.6 M12F, M12E-F01). Off by default: existing dialogs are unchanged.
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -153,6 +159,7 @@ class QubitQuestDialogButton extends StatelessWidget {
         textStyle: const TextStyle(fontWeight: FontWeight.w900),
       ),
       onPressed: onPressed,
+      autofocus: autofocus,
       child: Text(label),
     );
   }

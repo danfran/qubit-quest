@@ -54,7 +54,10 @@ class WebLearningText extends StatelessWidget {
     if (!text.contains(r'\(') &&
         !text.contains(r'\[') &&
         !text.contains(r'$')) {
-      return Text(text, style: resolvedStyle);
+      // Kets and bras stay atomic in plain prose too (v2.6 M12F, N07R);
+      // assistive technology still reads the authored words.
+      return Text(keepPlainKetsTogether(text),
+          style: resolvedStyle, semanticsLabel: text);
     }
     final effectiveStyle =
         DefaultTextStyle.of(context).style.merge(resolvedStyle);

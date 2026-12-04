@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:quantumquiz/models/campaign_progress.dart';
 import 'package:quantumquiz/models/qq_levels.dart';
 import 'package:quantumquiz/screens/web_learning_workspace.dart';
+import 'package:quantumquiz/widgets/latex_text.dart';
 import 'package:quantumquiz/widgets/web_learning_text.dart';
 import 'support/mastery_math_test_platform.dart';
 import 'support/journey_navigation.dart';
@@ -51,7 +52,11 @@ void main() {
         // callout itself; both keep their authored text at every width.
         expect(find.text('QUESTION'), findsNothing);
         expect(find.text('TASK'), findsOneWidget);
-        expect(find.text(level.mysteryText!), findsOneWidget);
+        // v2.6 M12F (N07R): kets are kept atomic with invisible joiners;
+        // the visible text and the spoken label are the authored words.
+        expect(find.text(keepPlainKetsTogether(level.mysteryText!)),
+            findsOneWidget);
+        expect(find.bySemanticsLabel(level.mysteryText!), findsOneWidget);
         final texts = [
           for (final key in const ['web-compact-question', 'web-compact-task'])
             if (find.byKey(ValueKey(key)).evaluate().isNotEmpty)

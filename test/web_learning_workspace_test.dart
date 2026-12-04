@@ -16,6 +16,7 @@ import 'package:quantumquiz/widgets/composer_circuit_canvas.dart';
 import 'package:quantumquiz/widgets/circuit_geometry.dart';
 import 'package:quantumquiz/widgets/circuit_layout_metrics.dart';
 import 'package:quantumquiz/widgets/bloch_sphere_panel.dart';
+import 'package:quantumquiz/widgets/latex_text.dart';
 import 'package:quantumquiz/widgets/state_vector_display.dart';
 import 'package:quantumquiz/models/composer_policy.dart';
 import 'package:quantumquiz/screens/web_exercise_workspace.dart';
@@ -98,7 +99,11 @@ void main() {
     expect(find.text(getQQLevelById(1)!.mysteryText!), findsNothing);
     await tester.tap(find.byKey(const ValueKey('web-activity-details-toggle')));
     await tester.pump();
-    expect(find.text(getQQLevelById(1)!.mysteryText!), findsOneWidget);
+    // v2.6 M12F (N07R): kets carry invisible joiners; spoken text unchanged.
+    expect(find.text(keepPlainKetsTogether(getQQLevelById(1)!.mysteryText!)),
+        findsOneWidget);
+    expect(find.bySemanticsLabel(getQQLevelById(1)!.mysteryText!),
+        findsOneWidget);
     final description = tester.widget<Tooltip>(
       find.byKey(const ValueKey('web-chapter-description')),
     );

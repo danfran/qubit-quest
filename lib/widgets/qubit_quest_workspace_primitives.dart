@@ -143,6 +143,9 @@ class _QqDisclosureState extends State<QqDisclosure> {
             expanded: _open,
             label: widget.title,
             excludeSemantics: true,
+            // Keep the tap action that excludeSemantics would otherwise drop
+            // (v2.6 M12F, M12E-F01 audit).
+            onTap: _toggle,
             child: InkWell(
               key: widget.toggleKey,
               onTap: _toggle,

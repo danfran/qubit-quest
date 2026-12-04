@@ -22,9 +22,13 @@ void main() {
           body: SizedBox(
               width: 260, child: WebLearningText(source, style: style))),
     )));
-    expect(find.text(source), findsOneWidget);
+    // v2.6 M12F (N07R): no ket conversion, only invisible joiners that keep
+    // each ket on one line; screen readers get the authored words.
+    final shown = find.text(keepPlainKetsTogether(source));
+    expect(shown, findsOneWidget);
     expect(find.byType(LatexText), findsNothing);
-    expect(tester.widget<Text>(find.text(source)).style, style);
+    expect(tester.widget<Text>(shown).style, style);
+    expect(tester.widget<Text>(shown).semanticsLabel, source);
     expect(tester.getSize(find.byType(WebLearningText)).width, 260);
     expect(tester.takeException(), isNull);
   });

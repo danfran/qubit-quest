@@ -213,7 +213,10 @@ Widget _authoredText(String text,
       inlineMathHeight: MasteryEvidenceView.normalMathInlineHeight,
     );
   }
-  return Text(text, key: key, style: style);
+  // M45's "Displayed input" and similar authored evidence are plain prose:
+  // keep each ket/bra atomic here as well (v2.6 M12F, N07R).
+  return Text(keepPlainKetsTogether(text),
+      key: key, style: style, semanticsLabel: text);
 }
 
 class _MathEvidence extends StatelessWidget {

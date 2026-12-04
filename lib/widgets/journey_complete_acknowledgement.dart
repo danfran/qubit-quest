@@ -43,6 +43,10 @@ class JourneyCompleteDialog extends StatelessWidget {
         QubitQuestDialogButton.primary(
           label: 'Back to Journey',
           onPressed: () => go(JourneyCompleteDestination.journey),
+          // Keyboard focus starts inside the modal on its safe default:
+          // an immediate Enter keeps the learner on the Journey
+          // (v2.6 M12F, M12E-F01).
+          autofocus: true,
         ),
       ],
       child: Column(
@@ -136,7 +140,7 @@ class JourneyCompleteDialog extends StatelessWidget {
   );
 }
 
-class _DestinationRow extends StatelessWidget {
+class _DestinationRow extends StatefulWidget {
   const _DestinationRow({
     super.key,
     required this.icon,
@@ -151,55 +155,86 @@ class _DestinationRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_DestinationRow> createState() => _DestinationRowState();
+}
+
+/// One destination: a single accessible button (v2.6 M12F, M12E-F01).
+///
+/// The row used to wrap its InkWell in `Semantics(excludeSemantics: true)`
+/// without an `onTap`, which removed the InkWell's tap and focus actions from
+/// the semantics tree: screen readers announced a button that did nothing.
+/// [MergeSemantics] now folds the InkWell's own tap action and focusability
+/// into one node labelled "Mastery Challenges. Apply what you learned", so
+/// pointer, touch, semantic activation and Enter/Space all reach the same
+/// [onTap]. The visible text is excluded only to avoid a doubled label.
+class _DestinationRowState extends State<_DestinationRow> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: '$label. $detail',
-      excludeSemantics: true,
-      child: Material(
-        color: QubitQuestDialog.cardColor,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
+    final label = widget.label;
+    final detail = widget.detail;
+    final icon = widget.icon;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        label: '$label. $detail',
+        child: Material(
+          color: QubitQuestDialog.cardColor,
           borderRadius: BorderRadius.circular(12),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: QubitQuestDialog.borderSoftColor),
-            ),
-            child: Row(
-              children: [
-                Icon(icon, color: QubitQuestDialog.cyan, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        detail,
-                        style: const TextStyle(
-                          color: QubitQuestDialog.mutedText,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+          child: InkWell(
+            onTap: widget.onTap,
+            onFocusChange: (focused) => setState(() => _focused = focused),
+            borderRadius: BorderRadius.circular(12),
+            child: ExcludeSemantics(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  // A visible keyboard focus ring; the theme's default InkWell
+                  // focus tint is nearly invisible on this dark surface.
+                  border: Border.all(
+                    color: _focused
+                        ? QubitQuestDialog.cyan
+                        : QubitQuestDialog.borderSoftColor,
+                    width: _focused ? 2 : 1,
                   ),
                 ),
-                const Icon(Icons.chevron_right,
-                    color: QubitQuestDialog.mutedText, size: 20),
-              ],
+                child: Row(
+                  children: [
+                    Icon(icon, color: QubitQuestDialog.cyan, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            label,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            detail,
+                            style: const TextStyle(
+                              color: QubitQuestDialog.mutedText,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right,
+                        color: QubitQuestDialog.mutedText, size: 20),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

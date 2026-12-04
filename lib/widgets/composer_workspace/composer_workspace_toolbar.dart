@@ -372,6 +372,9 @@ class _QubitSelector extends StatelessWidget {
                     button: true,
                     label: '$n qubit${n == 1 ? '' : 's'}',
                     excludeSemantics: true,
+                    // Keep the tap action that excludeSemantics would
+                    // otherwise drop (v2.6 M12F, M12E-F01 audit).
+                    onTap: n == count ? null : () => onSelected(n),
                     child: InkWell(
                       key: ValueKey('web-composer-qubits-$n'),
                       borderRadius: QubitQuestRadii.control,
