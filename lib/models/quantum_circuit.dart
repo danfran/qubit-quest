@@ -1900,27 +1900,17 @@ class QuantumCircuit extends ChangeNotifier {
     required int qubitIndex,
   }) {
     switch (gate.gate.type) {
-      case SelectedGateType.hadamard:
-        return QuantumMatrix.hadamard();
-      case SelectedGateType.s:
-        return QuantumMatrix.phaseS();
-      case SelectedGateType.t:
-        return QuantumMatrix.t();
-      case SelectedGateType.x:
-        return QuantumMatrix.pauliX();
-      case SelectedGateType.y:
-        return QuantumMatrix.pauliY();
-      case SelectedGateType.z:
-        return QuantumMatrix.pauliZ();
-      case SelectedGateType.rx:
+      case SelectedGateType.hadamard ||
+            SelectedGateType.s ||
+            SelectedGateType.t ||
+            SelectedGateType.x ||
+            SelectedGateType.y ||
+            SelectedGateType.z:
+        return QuantumMatrix.targetOperatorFor(gate.gate.type)!;
+      case SelectedGateType.rx || SelectedGateType.ry || SelectedGateType.rz:
         _requireRotationAngle(gate, columnIndex, qubitIndex);
-        return QuantumMatrix.rx(gate.gate.angle!);
-      case SelectedGateType.ry:
-        _requireRotationAngle(gate, columnIndex, qubitIndex);
-        return QuantumMatrix.ry(gate.gate.angle!);
-      case SelectedGateType.rz:
-        _requireRotationAngle(gate, columnIndex, qubitIndex);
-        return QuantumMatrix.rz(gate.gate.angle!);
+        return QuantumMatrix.targetOperatorFor(gate.gate.type,
+            angle: gate.gate.angle)!;
       case SelectedGateType
             .cz: // at this point we consider only CZ gates control
         return QuantumMatrix.cz(

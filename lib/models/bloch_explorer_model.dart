@@ -13,17 +13,18 @@ const double blochAmplitudeEpsilon = 1e-9;
 /// Bloch Explorer evolves states with exactly the matrices the Composer uses,
 /// so it has no second gate implementation. Null for non-unitary or
 /// multi-qubit types.
+/// An absent rotation angle means π/2 here (the Explorer's default).
 QuantumMatrix? singleQubitGateMatrix(SelectedGateType type, {double? angle}) =>
     switch (type) {
-      SelectedGateType.x => QuantumMatrix.pauliX(),
-      SelectedGateType.y => QuantumMatrix.pauliY(),
-      SelectedGateType.z => QuantumMatrix.pauliZ(),
-      SelectedGateType.hadamard => QuantumMatrix.hadamard(),
-      SelectedGateType.s => QuantumMatrix.phaseS(),
-      SelectedGateType.t => QuantumMatrix.t(),
-      SelectedGateType.rx => QuantumMatrix.rx(angle ?? math.pi / 2),
-      SelectedGateType.ry => QuantumMatrix.ry(angle ?? math.pi / 2),
-      SelectedGateType.rz => QuantumMatrix.rz(angle ?? math.pi / 2),
+      SelectedGateType.x ||
+      SelectedGateType.y ||
+      SelectedGateType.z ||
+      SelectedGateType.hadamard ||
+      SelectedGateType.s ||
+      SelectedGateType.t =>
+        QuantumMatrix.targetOperatorFor(type),
+      SelectedGateType.rx || SelectedGateType.ry || SelectedGateType.rz =>
+        QuantumMatrix.targetOperatorFor(type, angle: angle ?? math.pi / 2),
       _ => null,
     };
 
