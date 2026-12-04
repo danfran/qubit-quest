@@ -35,9 +35,11 @@ class LatexText extends StatelessWidget {
   /// rather than silently becoming footnote-sized.
   final double minimumDisplayMathScale;
 
-  /// Keeps plain-text kets such as `|q1 q0⟩` on one line (v2.6 M12D,
-  /// M12C-N07). Only prose segments change; spoken semantics use the
-  /// original text.
+  /// Keeps plain-text kets and bras such as `|q1 q0⟩` on one line (v2.6
+  /// M12D, M12C-N07). Only prose segments change; spoken semantics use the
+  /// original text. On by default since v2.6 M12F (N07R): every authored
+  /// prose path through this shared renderer gets the rule, instead of each
+  /// caller having to opt in.
   final bool keepKetsTogether;
 
   const LatexText({
@@ -49,7 +51,7 @@ class LatexText extends StatelessWidget {
     this.inlineMathHeight = 16.0,
     this.displayMathHeight = 24.0,
     this.minimumDisplayMathScale = 0,
-    this.keepKetsTogether = false,
+    this.keepKetsTogether = true,
   });
 
   // ── Regex with correct alternation ────────────────────────────────────────
@@ -124,6 +126,9 @@ class LatexText extends StatelessWidget {
             text: keepKetsTogether
                 ? keepPlainKetsTogether(seg.content)
                 : seg.content,
+            // Assistive technology reads the authored words, not the
+            // joiner characters that keep a ket together.
+            semanticsLabel: seg.content,
             style: effectiveStyle));
       } else if (seg.isDisplay) {
         flushSpans();
@@ -194,13 +199,21 @@ class LatexText extends StatelessWidget {
       (m) => '${m[1]}{${m[2]}}');
 }
 
-/// A plain-text ket never breaks across lines (v2.6 M12D, M12C-N07): a word
-/// joiner follows the opening bar and spaces inside the label do not break,
-/// so "|q1 q0⟩" cannot become "|" / "q1 q0⟩". Prose around it still wraps
-/// normally. Same rule as the Notebook prose fix (M12B, M12A-D12).
-String keepPlainKetsTogether(String text) => text.replaceAllMapped(
-      RegExp(r'\|([^|⟩\n]{1,24})⟩'),
+/// A plain-text ket or bra never breaks across lines (v2.6 M12D, M12C-N07;
+/// bras since M12F, N07R): a word joiner follows a ket's opening bar and
+/// spaces inside a label do not break, so "|q1 q0⟩" cannot become "|" /
+/// "q1 q0⟩" and "⟨q1 q0|" stays whole. The token moves to the next line as a
+/// unit; prose around it still wraps normally. Same rule as the Notebook
+/// prose fix (M12B, M12A-D12). Absolute values such as `|a|²` are untouched.
+String keepPlainKetsTogether(String text) => text
+    .replaceAllMapped(
+      // Idempotent: a ket that already carries its joiner is left alone.
+      RegExp('\\|\u2060?([^|⟩\\n\u2060][^|⟩\\n]{0,23})⟩'),
       (m) => '|\u2060${m[1]!.replaceAll(' ', '\u00A0')}⟩',
+    )
+    .replaceAllMapped(
+      RegExp(r'⟨([^⟨|⟩\n]{1,24})\|'),
+      (m) => '⟨${m[1]!.replaceAll(' ', '\u00A0')}|',
     );
 
 /// Authored prose that may contain delimited math (v2.6 M12B, M12A-D04).

@@ -867,6 +867,12 @@ class _QuantumComposerState extends State<QuantumComposer>
     _runSimulation(manualCheck: true);
   }
 
+  /// The one Check Result action and its enabled state, shared by the
+  /// Check Result button and the compact-height Check beside the pinned
+  /// palette (v2.6 M12F, M12E-O01): same handler, same lifecycle.
+  VoidCallback? get _checkResultAction =>
+      _isShowingCompletionDialog ? null : _handleCheckResultPressed;
+
   void _setCheckFeedback({
     required bool success,
     required String title,
@@ -880,6 +886,28 @@ class _QuantumComposerState extends State<QuantumComposer>
       _checkFeedbackMessage = message;
       _adaptiveInsight = adaptiveInsight;
       _adaptiveInsightDismissed = false;
+    });
+    _revealCheckFeedbackIfScrolled();
+  }
+
+  /// In the compact-height layout (v2.6 M12D.1) Check Result sits at the
+  /// end of a scrolling page, so new feedback below it can start out of
+  /// view. Once it is laid out, scroll the page so the feedback starts at
+  /// the top of the viewport and reads downward (v2.6 M12F, M12E-O01): a
+  /// check made from the pinned palette shows its explanation at once, and
+  /// feedback taller than the short viewport is never revealed from its
+  /// end. Ordinary page scrolling is unchanged.
+  void _revealCheckFeedbackIfScrolled() {
+    if (!_compactHeightLayout) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final feedbackContext = _checkFeedbackAreaKey.currentContext ??
+          _portraitCheckAreaKey.currentContext;
+      if (!mounted || feedbackContext == null) return;
+      Scrollable.ensureVisible(
+        feedbackContext,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
     });
   }
 
@@ -1344,6 +1372,29 @@ class _QuantumComposerState extends State<QuantumComposer>
         0,
         constraints.maxHeight - contentTopPadding - contentBottomPadding,
       );
+      // v2.6 M12D.1 (M12D-N12): a short, wide viewport uses the stacked
+      // layout when the two-column landscape layout cannot hold the
+      // activity: the circuit would not get its natural drawing height,
+      // or the result column (state panels and Check) would be narrower
+      // or shorter than its text-scaled minimum. The page scrolls; the
+      // gate palette stays pinned beneath it so every wire scrolled into
+      // view can still receive a drop.
+      final textScaler = MediaQuery.textScalerOf(context);
+      final double resultColumnWidth =
+          (constraints.maxWidth - 32 - 6) * _landscapeResultColumnShare;
+      final bool compactHeight = short &&
+          constraints.maxWidth > constraints.maxHeight &&
+          (compact ||
+              resultColumnWidth <
+                  textScaler.scale(_landscapeResultColumnMinExtent) ||
+              contentHeight <
+                  textScaler.scale(_landscapeResultColumnMinExtent) ||
+              _landscapeCircuitBudget(
+                    availableHeight: contentHeight,
+                    short: short,
+                  ) <
+                  _naturalCircuitCardHeight(compact: short));
+      _compactHeightLayout = compactHeight;
       final Widget statePanel = _buildPortraitStateSection(
         short: short,
         sideBySide: tabletPortrait,
@@ -1359,7 +1410,14 @@ class _QuantumComposerState extends State<QuantumComposer>
           compact ? 12 : 16,
           contentBottomPadding,
         ),
-        child: compact || tabletPortrait
+        child: compactHeight
+            ? _buildCompactHeightComposerLayout(
+                circuitCard: circuitCard,
+                statePanel: statePanel,
+                short: short,
+                availableHeight: contentHeight,
+              )
+            : compact || tabletPortrait
             ? SingleChildScrollView(
                 key: const ValueKey('portrait-composer-page-scroll'),
                 child: _buildPortraitComposerLayout(
@@ -1413,14 +1471,168 @@ class _QuantumComposerState extends State<QuantumComposer>
     );
   }
 
-  Widget _buildPortraitGoalSection({required bool short}) {
+  Widget _buildPortraitGoalSection({
+    required bool short,
+    bool uncapped = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildGoalBanner(compact: true),
+        _buildGoalBanner(compact: true, uncapped: uncapped),
       ],
     );
   }
+
+  /// Compact-height layout (v2.6 M12D.1, M12D-N12): the stacked portrait
+  /// layout in one vertically scrolling page, with the gate palette pinned
+  /// below it. The circuit keeps its natural height, the task is shown
+  /// whole, and a wire scrolled into view is always next to the palette.
+  Widget _buildCompactHeightComposerLayout({
+    required Widget circuitCard,
+    required Widget statePanel,
+    required bool short,
+    required double availableHeight,
+  }) {
+    return Column(
+      key: const ValueKey('compact-height-composer-layout'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            key: const ValueKey('compact-height-composer-page-scroll'),
+            child: _buildPortraitComposerLayout(
+              circuitCard: circuitCard,
+              statePanel: statePanel,
+              short: short,
+              availableHeight: availableHeight,
+              includePalette: false,
+              uncappedGoal: true,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: KeyedSubtree(
+                key: const ValueKey('compact-height-pinned-palette'),
+                child: _buildGatePalette(dense: true),
+              ),
+            ),
+            if (!runningAsQuantumComposer()) ...[
+              const SizedBox(width: 8),
+              _buildCompactCheckAction(),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Check beside the pinned palette in the compact-height layout (v2.6
+  /// M12F, M12E-O01): on a short landscape phone the full Check Result
+  /// button sits at the end of a long page, far below the circuit. This is
+  /// the same action ([_checkResultAction]) in a single compact control,
+  /// not a second toolbar; the full button, the feedback and the explicit
+  /// check are unchanged.
+  Widget _buildCompactCheckAction() {
+    final action = _checkResultAction;
+    return Tooltip(
+      message: 'Check Result',
+      child: Semantics(
+        button: true,
+        enabled: action != null,
+        label: 'Check Result',
+        excludeSemantics: true,
+        onTap: action,
+        child: FilledButton.icon(
+          key: const ValueKey('compact-height-check-action'),
+          onPressed: action,
+          icon: Icon(
+            _levelSolved
+                ? Icons.check_circle_outline
+                : Icons.play_arrow_rounded,
+            size: 16,
+          ),
+          label: const Text('Check'),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF7C3AED),
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: QubitQuestColors.disabled,
+            disabledForegroundColor: Colors.white70,
+            minimumSize: const Size(0, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Height the two-column landscape layout leaves for the circuit card
+  /// after the goal or task panel, the gate palette and their gaps
+  /// (v2.6 M12D.1). Used by that layout and to choose compact height.
+  double _landscapeCircuitBudget({
+    required double availableHeight,
+    required bool short,
+  }) {
+    final double gap = short ? 6 : 10;
+    final double toolbarHeight = short ? 76 : 116;
+    final double goalHeight = _landscapeGoalHeight(
+      availableHeight: availableHeight,
+      short: short,
+    );
+    return math.max(
+      0,
+      availableHeight -
+          toolbarHeight -
+          gap -
+          (goalHeight > 0 ? goalHeight + gap : 0),
+    );
+  }
+
+  double _landscapeGoalHeight({
+    required double availableHeight,
+    required bool short,
+  }) {
+    if (runningAsQuantumComposer()) return 0;
+    if (_masteryTaskPresentation != null) {
+      return math.min(320, availableHeight * .42);
+    }
+    // The goal prose follows the system text scale (M12D, M12C-N05), so
+    // its slot does too.
+    return MediaQuery.textScalerOf(context).scale(short ? 58 : 68);
+  }
+
+  /// The circuit card's natural height at scale 1: every wire, the last
+  /// gate and its shadow, and the card padding (v2.6 M12D.1).
+  double _naturalCircuitCardHeight({required bool compact}) {
+    return CircuitLayoutMetrics.drawingHeight(_numQubits) +
+        _circuitCardPadding(compact: compact).vertical;
+  }
+
+  /// Share of the landscape row taken by the result column (flex 32 of 100).
+  static const double _landscapeResultColumnShare = .32;
+
+  /// Smallest width and height, at 1× text, at which the landscape result
+  /// column lays out two state panels and Check without overflow
+  /// (v2.6 M12D.1; measured at 732–914 dp: 222 dp wide overflows, 237 dp
+  /// fits). Scaled by the system text size.
+  static const double _landscapeResultColumnMinExtent = 230;
+
+  /// Set by the layout pass: the compact-height layout is showing
+  /// (v2.6 M12D.1).
+  bool _compactHeightLayout = false;
+  final GlobalKey _portraitCheckAreaKey = GlobalKey();
+  final GlobalKey _checkFeedbackAreaKey = GlobalKey();
 
   /// Display scale of the circuit on tablet layouts (v2.6 M12B): a larger
   /// wire pitch and larger gates, up to 1.5×, while the whole drawing stays
@@ -1439,6 +1651,8 @@ class _QuantumComposerState extends State<QuantumComposer>
     required double availableHeight,
     double circuitScale = 1.0,
     bool densePalette = true,
+    bool includePalette = true,
+    bool uncappedGoal = false,
   }) {
     const double sectionGap = 8;
     final bool composer = runningAsQuantumComposer();
@@ -1458,17 +1672,22 @@ class _QuantumComposerState extends State<QuantumComposer>
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!composer) ...[
-          _buildPortraitGoalSection(short: short),
+          _buildPortraitGoalSection(short: short, uncapped: uncappedGoal),
           const SizedBox(height: sectionGap),
         ],
         SizedBox(height: circuitHeight, child: circuitCard),
         const SizedBox(height: sectionGap),
-        _buildGatePalette(dense: densePalette),
-        const SizedBox(height: sectionGap),
+        if (includePalette) ...[
+          _buildGatePalette(dense: densePalette),
+          const SizedBox(height: sectionGap),
+        ],
         statePanel,
         if (!composer) ...[
           const SizedBox(height: sectionGap),
-          _buildPortraitCheckArea(compact: short),
+          KeyedSubtree(
+            key: _portraitCheckAreaKey,
+            child: _buildPortraitCheckArea(compact: short),
+          ),
         ],
       ],
     );
@@ -1626,14 +1845,13 @@ class _QuantumComposerState extends State<QuantumComposer>
     final List<Complex>? targetStateVector =
         runningAsQuantumComposer() ? null : _targetStateVector();
     final bool showGoal = !runningAsQuantumComposer();
-    final double goalHeight = showGoal
-        ? (_masteryTaskPresentation != null
-            ? math.min(320, availableHeight * .42)
-            : (short ? 58 : 68))
-        : 0;
-    final double circuitAvailableHeight = math.max(
-      0,
-      availableHeight - toolbarHeight - gap - (showGoal ? goalHeight + gap : 0),
+    final double goalHeight = _landscapeGoalHeight(
+      availableHeight: availableHeight,
+      short: short,
+    );
+    final double circuitAvailableHeight = _landscapeCircuitBudget(
+      availableHeight: availableHeight,
+      short: short,
     );
     final metrics = CircuitCanvasMetrics.calculate(
       qubitCount: _numQubits,
@@ -2160,9 +2378,22 @@ class _QuantumComposerState extends State<QuantumComposer>
   MasteryChallengePresentation? get _masteryTaskPresentation =>
       mastery2Presentations[widget.masteryChallenge?.semanticId];
 
-  Widget _buildGoalBanner({required bool compact}) {
+  Widget _buildGoalBanner({required bool compact, bool uncapped = false}) {
     final bool canShowHint = _hints.isNotEmpty && !runningAsQuantumComposer();
     final presentation = _masteryTaskPresentation;
+    // In the compact-height layout (v2.6 M12D.1) the page itself scrolls,
+    // so the task is shown whole rather than in a second scroll area.
+    Widget capped({
+      required double maxHeight,
+      Key? scrollKey,
+      required Widget child,
+    }) =>
+        uncapped
+            ? child
+            : ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: SingleChildScrollView(key: scrollKey, child: child),
+              );
 
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -2186,16 +2417,13 @@ class _QuantumComposerState extends State<QuantumComposer>
           const SizedBox(width: 8),
           Expanded(
             child: presentation != null
-                ? ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: math.min(
-                        320,
-                        MediaQuery.sizeOf(context).height * .4,
-                      ),
+                ? capped(
+                    maxHeight: math.min(
+                      320,
+                      MediaQuery.sizeOf(context).height * .4,
                     ),
-                    child: SingleChildScrollView(
-                      key: const ValueKey('mastery-composer-task-scroll'),
-                      child: Column(
+                    scrollKey: const ValueKey('mastery-composer-task-scroll'),
+                    child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text('TASK', style: QubitQuestTypography.label),
@@ -2206,7 +2434,6 @@ class _QuantumComposerState extends State<QuantumComposer>
                           ),
                         ],
                       ),
-                    ),
                   )
                 : Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -2222,14 +2449,12 @@ class _QuantumComposerState extends State<QuantumComposer>
                       ),
                       const SizedBox(width: 5),
                       Expanded(
-                        child: ConstrainedBox(
+                        child: capped(
                           // Grows with the system text scale, like the
                           // goal prose itself (v2.6 M12D, M12C-N05).
-                          constraints: BoxConstraints(
-                              maxHeight: MediaQuery.textScalerOf(context)
-                                  .scale(compact ? 58 : 72)),
-                          child: SingleChildScrollView(
-                            child: LatexText(
+                          maxHeight: MediaQuery.textScalerOf(context)
+                              .scale(compact ? 58 : 72),
+                          child: LatexText(
                               math: _taskDescription,
                               textStyle: TextStyle(
                                 color: Colors.white,
@@ -2249,7 +2474,6 @@ class _QuantumComposerState extends State<QuantumComposer>
                               displayMathHeight: compact ? 18 : 20,
                               keepKetsTogether: true,
                             ),
-                          ),
                         ),
                       ),
                     ],
@@ -2484,8 +2708,7 @@ class _QuantumComposerState extends State<QuantumComposer>
         icon: _levelSolved
             ? Icons.check_circle_outline
             : Icons.play_arrow_rounded,
-        onPressed:
-            _isShowingCompletionDialog ? null : _handleCheckResultPressed,
+        onPressed: _checkResultAction,
       );
     }
 
@@ -2525,8 +2748,7 @@ class _QuantumComposerState extends State<QuantumComposer>
         ],
       ),
       child: ElevatedButton.icon(
-        onPressed:
-            _isShowingCompletionDialog ? null : _handleCheckResultPressed,
+        onPressed: _checkResultAction,
         icon: Icon(
           _levelSolved ? Icons.check_circle_outline : Icons.play_arrow_rounded,
           size: compact ? 16 : 18,
@@ -2571,7 +2793,10 @@ class _QuantumComposerState extends State<QuantumComposer>
         ),
         if (_checkFeedbackTitle != null) ...[
           SizedBox(height: compact ? 5 : 6),
-          _buildCheckFeedbackBanner(compact: compact),
+          KeyedSubtree(
+            key: _checkFeedbackAreaKey,
+            child: _buildCheckFeedbackBanner(compact: compact),
+          ),
         ],
         if (_adaptiveInsight != null && !_adaptiveInsightDismissed) ...[
           SizedBox(height: compact ? 5 : 6),
